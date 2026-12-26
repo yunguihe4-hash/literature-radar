@@ -25,7 +25,7 @@ from literature_radar.research.review import (prepare_review, prepare_reevaluati
                                               import_review as import_research_review)
 from literature_radar.research.knowledge import export_knowledge
 from literature_radar.research.report import render_review_report
-from literature_radar.delivery.notifiers import configured_notifiers
+from literature_radar.delivery.notifiers import DesktopNotifier, DesktopUnavailable, configured_notifiers
 from literature_radar.delivery.obsidian import (binding_file, create_dedicated_vault,
     defer_setup, deliver_cards, deliver_generated, discover_vaults, doctor as obsidian_doctor, migrate_staged, open_location,
     preview_new_vault, rename_delivered_cards, select_existing_vault, status as obsidian_status)
@@ -441,6 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     restore = sub.add_parser("restore", help="Restore into a new database path")
     restore.add_argument("--backup", type=Path, required=True)
     restore.add_argument("--output", type=Path, required=True)
+    sub.add_parser("test-desktop", help="Send one local test banner without opening a database")
     retry = sub.add_parser("retry-notifications", help="Reset failed notification attempts after fixing a channel")
     retry.add_argument("--database", type=Path, required=True)
     retry.add_argument("--channel", choices=("obsidian", "desktop"))
@@ -556,6 +557,7 @@ def main(argv: list[str] | None = None) -> int:
                         specification[argument] = getattr(args, argument)
                 if args.disable_weekly:
                     specification["weekly_enabled"] = False
+                default_channel = "desktop" if sys.platform.startswith("linux") else "none"
                 prompts = {"id": "Topic ID (lowercase letters and hyphens)",
                            "name": "Topic name", "goal": "Research goal",
                            "questions": "Core scientific questions (semicolon separated)",
@@ -566,18 +568,19 @@ def main(argv: list[str] | None = None) -> int:
                            "transfer_directions": "Cross-domain transfer directions (semicolon separated)",
                            "exclusions": "Unwanted research directions (semicolon separated)",
                            "journal_categories": "Journal subject categories (semicolon separated)",
-                           "notification": "Notification none/obsidian/desktop [none]"}
+                           "notification": f"Notification none/obsidian/desktop [{default_channel}]"}
                 if not args.input and sys.stdin.isatty():
                     for field, prompt in prompts.items():
                         if field in specification:
                             continue
                         answer = input(prompt + ": ").strip()
                         if field == "notification":
-                            specification[field] = answer or "none"
+                            specification[field] = answer or default_channel
                         elif field in ("questions", "target_species", "model_species", "methods", "applications", "transfer_directions", "exclusions", "journal_categories"):
                             specification[field] = [item.strip() for item in answer.split(";") if item.strip()]
                         elif answer:
                             specification[field] = answer
+                specification.setdefault("notification", default_channel)
                 destination = initialize_topic(args.config_root, specification)
                 print(json.dumps({"status": "PASS", "config_dir": str(destination),
                                   "topic_id": destination.name}, ensure_ascii=False))
@@ -799,6 +802,13 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"backup": str(backup_database(args.database, args.output))}))
         elif args.command == "restore":
             print(json.dumps({"restored": str(restore_database(args.backup, args.output))}))
+        elif args.command == "test-desktop":
+            try:
+                receipt = DesktopNotifier(test=True).send({"priority": "HIGH", "paper": {}}, "test")
+            except DesktopUnavailable as exc:
+                print(str(exc), file=sys.stderr)
+                return 3
+            print(json.dumps({"notification_id": receipt}))
         elif args.command == "retry-notifications":
             if not args.database.is_file():
                 raise ValueError("notification database does not exist")

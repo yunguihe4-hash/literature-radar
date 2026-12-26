@@ -37,7 +37,7 @@ def generate_weekly_units(unit_dir: Path, *, cli: Path, config_root: Path,
         raise ValueError("unknown IANA timezone") from exc
     if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", local_time):
         raise ValueError("local_time must be HH:MM in 24-hour format")
-    cli = Path(cli).expanduser().resolve(strict=True)
+    cli = Path(cli).expanduser().absolute()  # Preserve a managed current symlink.
     if not cli.is_file() or not os.access(cli, os.X_OK):
         raise ValueError("cli must be an executable installed literature-radar entry point")
     paths = [Path(p).expanduser().resolve() for p in

@@ -20,7 +20,7 @@ from literature_radar.database.academic import AcademicStore
 from literature_radar.delivery.cards import card_key, write_card
 from literature_radar.delivery.obsidian import deliver_selected, _read_binding
 from literature_radar.delivery.engine import dispatch_outbox
-from literature_radar.delivery.notifiers import DesktopNotifier, ObsidianNotifier, configured_notifiers
+from literature_radar.delivery.notifiers import ObsidianNotifier, configured_notifiers
 from literature_radar.discovery.incremental import discover_incremental
 from literature_radar.providers.models import DateWindow
 from literature_radar.sources.factory import make_provider
@@ -349,6 +349,52 @@ def _provider_signatures(name: str, bundle: dict, window: dict,
     return [plan.query_signature for plan in plans]
 
 
+def _notify_high(store, bundle, binding_path, high_rows, overrides, notifiers, *,
+                 delivery_ready, preview, run_id, recovery=False):
+    topic_id = bundle["topic"]["id"]
+    versions = {row["paper_id"]: row["content_version"] for row in high_rows}
+    configured_channels, configured = configured_notifiers(bundle)
+    active = dict(notifiers) if notifiers is not None else configured
+    channels = []
+    if delivery_ready:
+        if "desktop" in configured_channels:
+            channels.append("desktop")
+            active.setdefault("desktop", configured["desktop"])
+        # A bound Inbox is part of card delivery, independent of desktop opt-in.
+        if binding_path.is_file():
+            binding = _read_binding(config=binding_path)
+            if binding:
+                channels.append("obsidian")
+                if "obsidian" not in active:
+                    active["obsidian"] = ObsidianNotifier(Path(binding["vault_root"]))
+        elif "obsidian" in configured_channels:
+            channels.append("obsidian")
+            active.setdefault("obsidian", configured["obsidian"])
+    queued = 0
+    deduplicated = {}
+    if not preview and delivery_ready and not recovery:
+        queued = store.queue_pending(topic_id, channels, allowed_paper_ids=set(versions),
+                                     payload_overrides=overrides, once_per_topic_paper=True,
+                                     deduplicated=deduplicated)
+    suppressed = store.count_unselected_notifications(topic_id, tuple(channels), versions)
+    results = {}
+    for channel in channels:
+        counts = {"sent": 0, "failed": 0, "unresolved": 0}
+        if versions and not preview:
+            counts.update(dispatch_outbox(
+                store, {channel: active[channel]}, topic_id=topic_id,
+                allowed_versions=versions, weekly_run_id=run_id, retry_desktop=True,
+                diagnostics=counts, limit=len(versions)))
+            counts["unresolved"] = store.count_unresolved_notifications(topic_id, (channel,), versions)
+        counts["deduplicated"] = deduplicated.get(channel, 0)
+        results[channel] = counts
+    return {"queued": queued, "channels": results, "preview": preview,
+            **{key: sum(result[key] for result in results.values())
+               for key in ("sent", "failed", "unresolved")},
+            "eligible_high_count": len(versions), "suppressed_prior": suppressed,
+            "suppression_reason": "not_in_current_eligible_high_set" if suppressed else None}
+
+
 def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
                registry_path: Path | None = None,
                provider_names: list[str] | None = None,
@@ -365,7 +411,8 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
     database = ensure_private_path(database)
     output_dir = ensure_private_path(output_dir)
     # registry_path is accepted for CLI compatibility; Weekly never reads it.
-    topic_id = load_bundle(config_dir)["topic"]["id"]
+    initial_bundle = load_bundle(config_dir)
+    topic_id = initial_bundle["topic"]["id"]
     state = read_state(config_dir)
     if state["state"] != "WEEKLY_MONITORING":
         raise ValueError("Weekly monitoring requires explicit activation after review")
@@ -376,6 +423,27 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
     if scheduled is not None and scheduled > instant:
         raise ValueError("scheduled_at cannot be after actual run time")
     binding_path = config_dir.parent / "obsidian.json"
+    # A manual retry of this exact failed run has no discovery or training work.
+    window = state.get("active_weekly_window")
+    report_path = output_dir / "weekly-report.json"
+    if (not dry_run and not force and not notification_preview and isinstance(window, dict)
+            and window.get("run_at") and report_path.is_file()):
+        prior = json.loads(report_path.read_text(encoding="utf-8"))
+        expected = datetime.fromisoformat(window["run_at"]).strftime("%Y%m%dT%H%M%SZ") + "-" + topic_id
+        if (prior.get("status") == "NOTIFICATION_FAILED" and prior.get("run_id") == expected
+                and prior.get("scan_status") and prior.get("notification_recovery_high")):
+            prior["notification"] = _notify_high(
+                AcademicStore(database), initial_bundle, binding_path,
+                prior["notification_recovery_high"], {}, notifiers,
+                delivery_ready=True, preview=False, run_id=expected, recovery=True)
+            if not prior["notification"]["unresolved"] and not prior["notification"]["failed"]:
+                prior["status"] = prior["scan_status"]
+            if scheduled or prior["status"] != "NOTIFICATION_FAILED":
+                advance(config_dir, "WEEKLY_MONITORING", last_weekly_run_at=window["run_at"],
+                        last_weekly_window=window, pending_provider_windows=prior["pending_provider_windows"],
+                        active_weekly_window=None)
+            _write_atomic(report_path, json.dumps(prior, ensure_ascii=False, indent=2) + "\n")
+            return prior
     feedback_sync = {"status": "NOT_RUN" if dry_run else "NO_BINDING"}
     legacy_feedback = {"status": "NOT_RUN" if dry_run else "NO_BINDING"}
     if not dry_run and binding_path.is_file():
@@ -716,42 +784,23 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
     delivery_ready = (obsidian_delivery["status"] == "SUCCESS" or
                       not binding_path.is_file() and
                       obsidian_delivery["status"] == "OBSIDIAN_NOT_CONNECTED")
-    channels, configured = configured_notifiers(bundle)
-    active_notifiers = dict(notifiers) if notifiers is not None else dict(configured)
     overrides = {row["paper_id"]: {"relevance": row["relevance"],
                                    "transfer_type": row["transfer_type"],
                                    "transfer_explanation": row["transfer_explanation"],
                                    "research_question": row["research_question"],
                                    "why_recommended": row["why_recommended"],
+                                   "topic_name": bundle["topic"]["display_name"],
+                                   "journal": row["journal"],
+                                   "desktop_reason": ("匹配研究问题 · " + row["research_question_label"]
+                                                      if row["research_question_label"] else row["research_alignment"]),
+                                   "weekly_run_id": run_id,
+                                   "priority": row["priority"],
                                    "feedback_file": str(config_dir / "feedback.json"),
                                    "eligible": True}
                  for row in high_rows}
-    notification_enabled = bundle.get("delivery", {}).get("notification", {}).get("enabled", False)
-    notification_channels = []
-    if delivery_ready and binding_path.is_file():
-        binding = _read_binding(config=binding_path)
-        if binding is not None:
-            notification_channels.append("obsidian")
-            if "obsidian" not in active_notifiers:
-                active_notifiers["obsidian"] = ObsidianNotifier(Path(binding["vault_root"]))
-    # Local generated cards remain a valid delivery target when no Vault is
-    # bound. A bound Vault failure, however, must suppress desktop success.
-    if notification_enabled and (delivery_ready or not binding_path.is_file()):
-        notification_channels.append("desktop")
-    if "desktop" in notification_channels and "desktop" not in active_notifiers:
-        active_notifiers = {**active_notifiers, "desktop": DesktopNotifier()}
-    queued = (0 if notification_preview or not delivery_ready else
-              store.queue_pending(topic_id, notification_channels, allowed_paper_ids=allowed,
-                                  payload_overrides=overrides, once_per_topic_paper=True))
-    suppressed_prior = store.count_unselected_notifications(topic_id, tuple(notification_channels), allowed_versions)
-    delivered = {"sent": 0, "failed": 0} if notification_preview else dispatch_outbox(
-                                store, {k:v for k,v in active_notifiers.items() if k in notification_channels},
-                                topic_id=topic_id, allowed_paper_ids=allowed,
-                                allowed_versions=allowed_versions,
-                                limit=max(100, len(high_rows)*2)) if notification_channels else {"sent": 0, "failed": 0}
-    unresolved_notifications = (0 if notification_preview else
-                                store.count_unresolved_notifications(topic_id,
-                                    tuple(notification_channels), allowed_versions))
+    notification = _notify_high(store, bundle, binding_path, high_rows, overrides, notifiers,
+                                delivery_ready=delivery_ready, preview=notification_preview,
+                                run_id=run_id)
     current_window = {"start": since, "end": window_end.isoformat(), "run_at": run_at}
     pending_keys = {(item["provider_id"], item["start"], item["end"])
                     for item in remaining_pending}
@@ -797,12 +846,13 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
                    else "SUCCESS" if complete else "PARTIAL_SUCCESS" if any_success else "INCOMPLETE")
     if binding_path.is_file() and obsidian_delivery["status"] in ("FAILED", "PARTIAL"):
         scan_status = "DELIVERY_FAILED"
-    elif delivered["failed"] or unresolved_notifications:
-        scan_status = "NOTIFICATION_FAILED"
     elif any(item.get("status") == "FAILED" for item in
              (feedback_sync, legacy_feedback, attention_training, memory_training)):
         scan_status = "PARTIAL_SUCCESS"
-    report = {"topic_id": topic_id, "status": scan_status,
+    source_status = scan_status
+    if notification["failed"] or notification["unresolved"]:
+        scan_status = "NOTIFICATION_FAILED"
+    report = {"topic_id": topic_id, "status": scan_status, "scan_status": source_status,
               "scheduled_at": scheduled.isoformat() if scheduled else None,
               "actual_run_at": instant.isoformat(),
               "primary_window": {"start": primary_start.isoformat(), "end": window_end.isoformat()},
@@ -823,12 +873,7 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
               "recommended": selected_rows, "monitor": [r for r in rows if not r["eligible"]],
               "notification_recovery_high": high_rows,
               "cards": card_paths, "alerted": len(selected_rows),
-              "notification": {"queued": queued, **delivered,
-                               "preview": notification_preview,
-                               "unresolved": unresolved_notifications,
-                               "eligible_high_count": len(high_rows),
-                               "suppressed_prior": suppressed_prior,
-                               "suppression_reason": "not_in_current_eligible_high_set" if suppressed_prior else None},
+              "notification": notification,
               "catchup_required": catchup_required,
               "feedback_sync": feedback_sync, "legacy_feedback": legacy_feedback,
               "attention_training": attention_training,
@@ -897,7 +942,8 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
     for row in report["monitor"]:
         lines.append(f"- {row['title']} — {row['event']} / {row['relevance']}")
     _write_atomic(output_dir / "weekly-report.md", "\n".join(lines) + "\n")
-    if scan_status not in ("DELIVERY_FAILED", "NOTIFICATION_FAILED") and all(
+    if (scan_status != "DELIVERY_FAILED" and
+            (scheduled or scan_status != "NOTIFICATION_FAILED")) and all(
             "signature_error" not in item for item in summary["providers"].values()):
         advance(config_dir, "WEEKLY_MONITORING", last_weekly_run_at=run_at,
                 last_weekly_window=current_window,

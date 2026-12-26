@@ -386,6 +386,7 @@ class AcademicStore:
     def queue_pending(self, topic_id: str, channels: list[str], *,
                       allowed_paper_ids: set[str] | None = None,
                       payload_overrides: Mapping[str, dict] | None = None,
+                      deduplicated: dict[str, int] | None = None,
                       once_per_topic_paper: bool = False) -> int:
         """Coalesce each Paper's events; queue only the final eligible revision."""
         queued = 0
@@ -409,6 +410,8 @@ class AcademicStore:
                             if once_per_topic_paper and db.execute(
                                 "SELECT 1 FROM notification_outbox WHERE topic_id=? AND paper_id=? AND channel=? AND status='SENT' LIMIT 1",
                                 (topic_id, paper_id, channel)).fetchone():
+                                if deduplicated is not None:
+                                    deduplicated[channel] = deduplicated.get(channel, 0) + 1
                                 continue
                             key = hashlib.sha256(json.dumps([topic_id, paper_id, version, channel]).encode()).hexdigest()
                             db.execute("INSERT OR IGNORE INTO notification_outbox VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -427,6 +430,7 @@ class AcademicStore:
                            exclude: tuple[str, ...] = (),
                            topic_id: str | None = None,
                            allowed_paper_ids: set[str] | None = None,
+                           weekly_run_id: str | None = None,
                            allowed_versions: Mapping[str, str] | None = None) -> dict | None:
         from datetime import datetime, timedelta, timezone
         now = utcnow()
@@ -444,11 +448,13 @@ class AcademicStore:
                 version_filter = (" AND EXISTS (SELECT 1 FROM json_each(?) AS selected "
                                   "WHERE selected.key=notification_outbox.paper_id "
                                   "AND selected.value=notification_outbox.content_version)") if allowed_versions is not None else ""
-                row = db.execute("SELECT * FROM notification_outbox WHERE attempts<? AND (status IN ('PENDING','FAILED') OR (status='SENDING' AND updated_at<?))" + channel_filter + exclude_filter + topic_filter + allowed_filter + version_filter + " ORDER BY created_at,idempotency_key LIMIT 1",
+                run_filter = " AND json_extract(payload_json, '$.weekly_run_id')=?" if weekly_run_id else ""
+                row = db.execute("SELECT * FROM notification_outbox WHERE attempts<? AND (status IN ('PENDING','FAILED') OR (status='SENDING' AND updated_at<?))" + channel_filter + exclude_filter + topic_filter + allowed_filter + version_filter + run_filter + " ORDER BY created_at,idempotency_key LIMIT 1",
                                  (max_attempts, expired, *(channels or ()), *exclude,
                                   *((topic_id,) if topic_id is not None else ()),
                                   *((json.dumps(sorted(allowed_paper_ids)),) if allowed_paper_ids is not None else ()),
-                                  *((json.dumps(allowed_versions, sort_keys=True),) if allowed_versions is not None else ()))).fetchone()
+                                  *((json.dumps(allowed_versions, sort_keys=True),) if allowed_versions is not None else ()),
+                                  *((weekly_run_id,) if weekly_run_id else ()))).fetchone()
                 if row is None:
                     return None
                 db.execute("UPDATE notification_outbox SET status='SENDING',attempts=attempts+1,updated_at=? WHERE idempotency_key=?",

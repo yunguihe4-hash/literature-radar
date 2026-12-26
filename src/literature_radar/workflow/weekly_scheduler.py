@@ -208,7 +208,11 @@ def run_scheduled(config_root: Path, database: Path, output_root: Path, *,
                             cards_dir=cards_dir,
                             notification_preview=notification_preview)
                     status = report["status"]
-                    if status not in {"SUCCESS", "SUCCESS_WITH_REVIEW_CONFLICTS",
+                    if status == "NOTIFICATION_FAILED":
+                        # The source window is committed. Keep the failure visible
+                        # to the CLI without scheduling a second scan for alerts.
+                        failed = True
+                    elif status not in {"SUCCESS", "SUCCESS_WITH_REVIEW_CONFLICTS",
                                       "CATCHUP_REQUIRED", "PARTIAL_SUCCESS",
                                       "PARTIAL_SUCCESS_CATCHUP_REQUIRED", "INCOMPLETE"}:
                         raise RuntimeError(f"Weekly returned {status}")
@@ -219,14 +223,15 @@ def run_scheduled(config_root: Path, database: Path, output_root: Path, *,
                     item["last_attempted_run"] = actual.isoformat()
                     item["last_run_id"] = report.get("run_id")
                     item["last_status"] = status
-                    item["last_error"] = None
-                    if report.get("coverage_complete"):
+                    item["last_error"] = status if status == "NOTIFICATION_FAILED" else None
+                    if status != "NOTIFICATION_FAILED" and report.get("coverage_complete"):
                         item["last_successful_run"] = actual.isoformat()
                     candidate_count = report.get("candidate_count", 0)
                     record = {"topic_id": topic, "scheduled_time": planned.isoformat(),
                               "actual_time": actual.isoformat(), "run_id": report.get("run_id"),
                               "status": status, "candidate_count": candidate_count,
                               "pending_provider_windows": report.get("pending_provider_windows", []),
+                              "notification": report.get("notification", {}),
                               "recommended_count": report.get("recommended_count", 0)}
                 except Exception as exc:
                     failed = True

@@ -48,6 +48,8 @@ Bootstrap 卡片位于 `Bootstrap/<topic>/BOOTSTRAP_SEED/`；Weekly 新卡片位
 
 去掉 `--dry-run` 执行真实 Weekly。`weekly run-scheduled` 会自动发现已启用且到期的 Topic；无须每个 Topic 一个 timer。默认纽约时区周一 09:00，可用 `--timezone`、`--weekday`、`--local-time` 设置自己的时间。Linux systemd 单元生成、启停和日志命令见[部署指南](deployment.md)。
 
+Linux 上用 CLI 新建 Topic 时默认启用 HIGH 桌面通知，已有配置保持原样。可用 `--notification none` 关闭。请安装支持 `--print-id` 的 `notify-send`，在登录的图形会话中用 `literature-radar test-desktop` 验证。定时运行无需打开 Obsidian 或终端。详见[安装与排障](deployment.md#high-desktop-alerts-on-linux)。
+
 HIGH 表示应优先阅读，MEDIUM 表示值得审查，LOW 表示有较弱但有效的科学关联。完全无关的论文不会为了凑数进入推荐，零篇推荐是正常结果。期刊影响因子、JCR 与期刊等级不参与推荐评分或通知。人工反馈按 Topic 独立累计，每 30 篇不同文献形成新训练批次；模型激活仍受现有保护规则约束。
 
 Provider 超时可能出现 `PARTIAL_SUCCESS`；已成功的来源结果仍保留，下次根据 checkpoint 恢复。`NOT_DUE` 表示当前没有到期 Topic。任何 Provider 都不保证每周完全返回。参见[Provider 说明](api-providers.md)。

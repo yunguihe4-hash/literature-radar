@@ -12,6 +12,5 @@
   "journal_categories": [],
   "search_terms": ["Replace with a focused search phrase"],
   "sources": ["openalex", "crossref", "europepmc", "pubmed", "biorxiv"],
-  "weekly_enabled": true,
-  "notification": "none"
+  "weekly_enabled": true
 }

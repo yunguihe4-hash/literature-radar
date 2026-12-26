@@ -1,7 +1,9 @@
 """Optional local alert channels. Neither requires the core to run on Linux."""
 from __future__ import annotations
 
+import html
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -106,17 +108,78 @@ class ObsidianNotifier:
             raise
 
 
+def _desktop_field(value, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value.split())
+    if (text.startswith(("{", "[", "---", "Traceback")) or
+            re.search(r"NOT_VERIFIED|file://|(?:^|[\s:(])(?:~?/|[A-Z]:\\)|\b[0-9a-f]{32,}\b",
+                      text, re.I) or "\0" in text):
+        return ""
+    return html.escape(text if len(text) <= limit else text[:limit - 1] + "…", quote=False)
+
+
+def desktop_body(payload: dict) -> str:
+    paper = payload["paper"]
+    journal = _desktop_field(payload.get("journal") or paper.get("journal"), 54)
+    lines = [_desktop_field(payload.get("topic_name"), 40),
+             _desktop_field(paper.get("title"), 110),
+             "Journal " + journal if journal else "",
+             _desktop_field(payload.get("desktop_reason"), 64)]
+    return "\n".join(filter(None, lines))
+
+
+class DesktopUnavailable(NotificationUnavailable):
+    """Only fixed diagnostic categories may be persisted, never raw stderr."""
+
+
+class DesktopTemporarilyUnavailable(DesktopUnavailable):
+    pass
+
+
 class DesktopNotifier:
-    def send(self, payload: dict, idempotency_key: str) -> None:
+    def __init__(self, *, test: bool = False):
+        self.test = test
+
+    def send(self, payload: dict, idempotency_key: str) -> int:
+        if payload.get("priority") != "HIGH":
+            raise DesktopUnavailable("desktop requires final HIGH priority")
         binary = shutil.which("notify-send")
         if not binary:
-            raise NotificationUnavailable("desktop notifications are unavailable")
-        title = _safe(payload["paper"]["title"])[:120]
-        message = render_alert(payload)[:1000]
-        result = subprocess.run([binary, "Literature attention: " + title, message],
-                                capture_output=True, timeout=10, check=False)
+            raise DesktopUnavailable("notify-send missing from PATH")
+        title = "Literature Radar | HIGH 新文献"
+        message = desktop_body(payload)
+        if self.test:
+            title = "Literature Radar | HIGH 通知测试"
+            message = "HIGH 文献桌面通知功能验证\n此为测试消息，无需处理"
+        env = os.environ.copy()
+        runtime = env.get("XDG_RUNTIME_DIR")
+        if runtime and not env.get("DBUS_SESSION_BUS_ADDRESS"):
+            bus = Path(runtime) / "bus"
+            if bus.is_socket():
+                env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(bus)
+        try:
+            result = subprocess.run(
+                [binary, "--app-name=Literature Radar", "--print-id", "--", title, message],
+                capture_output=True, timeout=10, check=False, env=env,
+                encoding="utf-8", errors="replace")
+        except subprocess.TimeoutExpired as exc:
+            raise DesktopUnavailable("notify-send timeout, receipt unknown") from exc
+        except OSError as exc:
+            raise DesktopUnavailable(f"notify-send execution failed (errno {exc.errno})") from exc
         if result.returncode:
-            raise NotificationUnavailable("desktop notification failed")
+            error = result.stderr.lower()
+            if "unknown option" in error or "unrecognized option" in error:
+                raise DesktopUnavailable("notify-send lacks --print-id support")
+            if any(term in error for term in ("serviceunknown", "namehasnoowner",
+                                               "not provided by any .service", "connection refused",
+                                               "could not connect", "cannot autolaunch")):
+                raise DesktopTemporarilyUnavailable("D-Bus session or notification service unavailable")
+            raise DesktopUnavailable(f"notify-send exited {result.returncode}, check session bus and daemon")
+        receipt = result.stdout.strip()
+        if not receipt.isdecimal() or int(receipt) <= 0:
+            raise DesktopUnavailable("notify-send returned no valid notification ID, receipt unknown")
+        return int(receipt)
 
 
 def configured_notifiers(bundle: dict, *, vault_override: Path | None = None,

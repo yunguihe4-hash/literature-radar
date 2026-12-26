@@ -1,5 +1,12 @@
 # Release notes
 
+## v0.3.4 — Reliable HIGH Desktop Notifications
+
+- Show compact native Linux alerts for newly delivered Weekly HIGH papers. Record daemon IDs and per-channel outcomes. Test a fictional banner with `literature-radar test-desktop`.
+- Limit temporary desktop retries to the current run. Keep notification failures visible while allowing scheduled discovery to advance. Preserve independent Inbox delivery and successful-send deduplication.
+- Default new Linux CLI Topics to desktop, respect explicit choices and preserve existing settings. Keep managed executable symlinks in generated units.
+- Requires `notify-send` with `--print-id` for desktop alerts. Bridge remains at 0.2.4. No database migration or scoring changes.
+
 ## v0.3.3 — Historical card migration stability
 
 - Preserve the generated research question and alignment text on a second migration pass; normalize legacy JSON evidence into readable source excerpts. Repeated dry runs now report zero changes after application.

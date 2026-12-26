@@ -1,12 +1,14 @@
 # Literature Radar
 
-**Core v0.3.3** · **Obsidian Bridge v0.2.4** · **MIT**
+**Core v0.3.4** · **Obsidian Bridge v0.2.4** · **MIT**
 
 Literature Radar helps researchers discover recent papers, inspect why they were recommended, and record reading decisions. Every research Topic has its own searches, provider checkpoints, recommendations, feedback, and training history. The core runs locally; online requests occur only when you invoke discovery, Bootstrap, or Weekly.
 
 It grew out of a literature workflow in AI_OS. This package runs independently of AI_OS, Codex, ChatGPT, and the maintainer's private data. The optional first-party Obsidian Bridge adds review controls and a Dashboard in your own Vault.
 
 **Supported deployment:** Linux with Python 3.11 or newer. The automatic schedule uses a systemd user timer. Other operating systems have not been independently validated.
+
+**Weekly HIGH alerts** use the logged-in Linux desktop even with Obsidian closed. New Linux CLI Topics default to desktop. Install `notify-send` with `--print-id` support, or choose `--notification none` for private or headless deployments. See [setup, a one-banner test and troubleshooting](docs/deployment.md#high-desktop-alerts-on-linux).
 
 ## Quick start
 

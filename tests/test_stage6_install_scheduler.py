@@ -86,6 +86,18 @@ class Stage6InstallSchedulerTests(unittest.TestCase):
                                        weekday=2, local_time="14:30")
         service = Path(result["service"])
         timer = Path(result["timer"])
+        self.assertIn("run-scheduled", service.read_text())
+        self.assertNotIn("--preview-notifications", service.read_text())
+        self.assertNotIn("--dry-run", service.read_text())
+        current = self.root / "current"
+        current.symlink_to(cli.parent, target_is_directory=True)
+        preview = generate_weekly_units(units, cli=current / cli.name, config_root=config,
+                                        database=self.root / "db.sqlite3", output_root=self.root / "output",
+                                        cards_dir=self.root / "cards", unit_name="fictional-preview",
+                                        preview_notifications=True)
+        preview_service = Path(preview["service"]).read_text()
+        self.assertIn("--preview-notifications", preview_service)
+        self.assertIn(str(current / cli.name), preview_service)
         self.assertIn("--timezone", service.read_text())
         self.assertIn("--weekday", service.read_text())
         self.assertIn("OnCalendar=Wed *-*-* 14:30:00 Europe/Berlin", timer.read_text())

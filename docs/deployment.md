@@ -21,6 +21,34 @@ mkdir -p "$LR_DATA/config" "$LR_DATA/output/bootstrap" \
 
 Do not place user Topics, SQLite, feedback, models, backups, or credentials in the source tree. A new Topic may be created from the [generic intake template](../templates/topic-intake.template.json) copied to a private path, or with the interactive wizard. The database initializer is safe to call again on the same database; it creates the schema without fetching papers.
 
+## HIGH desktop alerts on Linux
+
+Install a notification daemon for your graphical session and a version of `notify-send` that supports `--print-id` (for example libnotify 0.8.3). On Debian, Ubuntu or Mint install `libnotify-bin`. Run the timer as the logged-in desktop user. Obsidian and a terminal can both be closed. A headless or logged-out user manager alone cannot display banners.
+
+Linux `topic init` defaults to desktop for new Topics. Choose `--notification none` to opt out, including on shared screens. Topic names and titles can appear on the lock screen depending on desktop preferences. Existing configurations are preserved. For each desired Topic set the `notification` object in its private `delivery.json` to `{"enabled": true, "provider": "desktop"}`. An explicit `obsidian` selection does not enable desktop. A bound Vault still receives HIGH Inbox notes independently. An unbound Topic can use local cards alone.
+
+Only a newly selected final HIGH after successful card delivery qualifies, including completed deliveries from partial scans. MEDIUM, LOW, fallback and Bootstrap cards do not trigger Weekly banners. Each channel deduplicates by Topic and paper. Normal runs do not replay historical alerts. Keep `--preview-notifications` and `--dry-run` off the live service. Preview suppresses alerts while still allowing real scan and card work.
+
+Test the user manager with one fictional banner, without opening a database or running Weekly.
+
+```sh
+notify-send --help | grep print-id
+systemctl --user cat literature-radar-open-weekly.service
+systemctl --user show-environment | grep -E '^(PATH|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)='
+busctl --user status org.freedesktop.Notifications
+systemd-run --user --wait --pipe --collect "$LR_CLI" test-desktop
+```
+
+Use your actual service name. A positive ID means the daemon acknowledged the request. Check the screen separately and review fullscreen, focus and lock settings if a banner is hidden. When the manager lacks a session bus address, the sender checks the user socket under `XDG_RUNTIME_DIR`. Check the user service PATH and journal if the command or bus is missing.
+
+Inspect `notification.channels.desktop` in the Topic's Weekly report or run manifest for notification IDs, errors and deduplication counts. Compare `eligible_high_count`, `preview` and card delivery status first. Inspect recent outbox records locally with
+
+```sh
+sqlite3 -readonly "$LR_DATA/radar.sqlite3" 'SELECT topic_id,channel,status,attempts,last_error,created_at FROM notification_outbox ORDER BY created_at DESC LIMIT 20'
+```
+
+Recognized temporary connection failures get up to three attempts within the run. An ambiguous receipt or timeout stops immediate retries. A persistent failure remains visible as `NOTIFICATION_FAILED` with a nonzero exit. Scheduled scans advance independently and retain unfinished provider windows. Review failures before any manual retry. The existing `retry-notifications` command resets failed records, potentially across Topics, and does not itself send a banner.
+
 ## Connect Obsidian
 
 The optional Bridge works with Obsidian desktop 1.13.1 or newer. Bind your own Vault, then install only the first-party plugin assets. A dedicated Vault is the simplest path:
