@@ -40,6 +40,17 @@ def send_action(title, body, uri, timeout):
         return 0 if handed_off else None
 
 
+def open_card(uri):
+    # A transient listener's cgroup is torn down on exit. Start the URI handler
+    # in its own unit, without the listener's deadline (Obsidian may be closed).
+    if not uri.startswith("obsidian://open?path="):
+        return False
+    return subprocess.run(
+        ["systemd-run", "--user", "--quiet", "--collect", "--property=ExitType=cgroup",
+         "--description=Literature Radar open card", "--", "xdg-open", uri],
+        capture_output=True, timeout=5).returncode == 0
+
+
 def listen(address):
     with socket.socket(socket.AF_UNIX) as client:
         client.connect(address)
@@ -54,7 +65,7 @@ def listen(address):
                 "/org/freedesktop/Notifications", "org.freedesktop.Notifications", None)
             proxy.set_default_timeout(4000)
             if ("actions" not in proxy.GetCapabilities() or
-                    not Gio.AppInfo.get_default_for_uri_scheme("obsidian")):
+                    not shutil.which("xdg-open") or not Gio.AppInfo.get_default_for_uri_scheme("obsidian")):
                 return
         except GLib.Error:
             return
@@ -67,9 +78,10 @@ def listen(address):
             if not args or args[0] != receipt:
                 return
             if name == "ActionInvoked" and args[1] == "default":
-                if uri.startswith("obsidian://open?path="):
-                    Gio.AppInfo.launch_default_for_uri(uri, None)
-                loop.quit()
+                try:
+                    open_card(uri)
+                finally:
+                    loop.quit()
             elif name == "NotificationClosed":
                 loop.quit()
 

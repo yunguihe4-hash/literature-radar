@@ -122,3 +122,16 @@ class ScientificDisplay(unittest.TestCase):
             self.assertIn("Test μm p &lt; 0.05", args[-1])
             self.assertNotIn("**", args[-1])
             self.assertIn("--expire-time=15000", args)
+
+    def test_action_launch_outlives_listener(self):
+        from literature_radar.delivery.desktop_action import open_card
+        uri = "obsidian://open?path=%2FExample%20%26%20%24%28test%29.md"
+        with patch("subprocess.run") as run:
+            self.assertFalse(open_card("file:///untrusted"))
+            run.assert_not_called()
+            run.return_value.returncode = 0
+            self.assertTrue(open_card(uri))
+            args = run.call_args.args[0]
+            self.assertIn("--property=ExitType=cgroup", args)
+            self.assertEqual(args[-3:], ["--", "xdg-open", uri])
+            self.assertNotIn("shell", run.call_args.kwargs)
