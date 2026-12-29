@@ -2,6 +2,20 @@
 
 Literature Radar 为每个科研 Topic 独立检索、归并和推荐文献，保留来源证据与检索 checkpoint，并在本地记录人工评价和训练历史。它可独立于 AI_OS、Codex、ChatGPT 和开发者私人资料运行。普通使用需要 Linux 与 Python 3.11+；自动调度当前验证的是 systemd 用户服务。其他操作系统未完成独立验收。
 
+## Core 0.3.5 桌面预览与学术文本
+
+在已安装的图形会话中运行下列命令。前两条使用虚构论文。第三条从已绑定 Vault 的交付记录读取卡片，用笔记源文件中的 `paper_id` 和实际 Topic ID 替换占位符。
+
+```sh
+literature-radar notification preview
+literature-radar notification preview --topic "示例植物信号"
+literature-radar notification preview --topic TOPIC_ID --paper-id PAPER_ID --binding-file "$LR_DATA/config/obsidian.json"
+```
+
+预览始终以 HIGH 样式显示，不打开数据库，不写入推送或反馈记录。系统请求显示 15 秒，实际时间由桌面决定。支持通知操作且绑定有效时，可在发出后 90 秒内点击打开对应卡片。依赖和降级方式见[安装说明](deployment.md#high-desktop-alerts-on-linux)。
+
+卡片、索引及报告在显示时处理常见 HTML 实体、JATS 标签、斜体、粗体和上下标。桌面通知使用纯文本。原始证据、评分、排序和训练输入保持不变。遇到未知标记或损坏编码会提示复核，复杂公式请对照原文。升级不会自动改名或批量改写历史卡片。Bridge 保持 0.2.4。
+
 ## 1. 安装和初始化
 
 在源码根目录执行。把私有配置和数据放在源码外：

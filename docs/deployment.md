@@ -23,6 +23,10 @@ Do not place user Topics, SQLite, feedback, models, backups, or credentials in t
 
 ## HIGH desktop alerts on Linux
 
+For a real banner without a scan, use `literature-radar notification preview`. Add `--topic TOPIC_ID --paper-id PAPER_ID --binding-file PATH_TO_OBSIDIAN_JSON` to read an existing card. This command is independent of Weekly's silent `--preview-notifications` option. It requests 15 seconds without changing notification preferences.
+
+Click-to-open uses the validated Vault binding, delivery manifest and matching card identity. It needs a user systemd session, system Python 3 with PyGObject, a registered Obsidian URI handler and a daemon advertising actions. The temporary listener exits on close, action or after 90 seconds. Without these capabilities a normal banner is sent via `notify-send`. An ambiguous receipt is never resent immediately. Use the existing `test-desktop` command for the fixed transport check.
+
 Install a notification daemon for your graphical session and a version of `notify-send` that supports `--print-id` (for example libnotify 0.8.3). On Debian, Ubuntu or Mint install `libnotify-bin`. Run the timer as the logged-in desktop user. Obsidian and a terminal can both be closed. A headless or logged-out user manager alone cannot display banners.
 
 Linux `topic init` defaults to desktop for new Topics. Choose `--notification none` to opt out, including on shared screens. Topic names and titles can appear on the lock screen depending on desktop preferences. Existing configurations are preserved. For each desired Topic set the `notification` object in its private `delivery.json` to `{"enabled": true, "provider": "desktop"}`. An explicit `obsidian` selection does not enable desktop. A bound Vault still receives HIGH Inbox notes independently. An unbound Topic can use local cards alone.

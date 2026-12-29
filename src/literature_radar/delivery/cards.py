@@ -10,6 +10,8 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 
+from literature_radar.delivery.scientific import inline, normalize, plain
+
 MARKERS = {"important": "很重要", "useful": "有用", "neutral": "一般", "irrelevant": "没用"}
 START = "<!-- AUTO-GENERATED:BEGIN -->"
 END = "<!-- AUTO-GENERATED:END -->"
@@ -43,7 +45,7 @@ def frontmatter(text: str) -> dict[str, str]:
 
 
 def _plain(value) -> str:
-    return " ".join(str(value or "").split()).replace("<", "&lt;").replace(">", "&gt;")
+    return inline(value)
 
 
 def _human_section(previous: str) -> str:
@@ -148,7 +150,7 @@ def render_card(row: dict, *, topic_id: str, topic_name: str, run_id: str,
         "type": "literature-review-card", "card_kind": "bootstrap_seed" if seed else "weekly_recommendation",
         "topic": topic_name, "topic_id": topic_id,
         "topic_display_name": topic_name, "paper_key": key, "paper_id": paper_id,
-        "doi": doi, "journal": str(row.get("journal") or old.get("journal") or "未收录期刊信息"),
+        "doi": doi, "journal": plain(row.get("journal") or old.get("journal") or "未收录期刊信息"),
         "source_run": run_id, "first_seen": first_seen,
         "publication_date": str(row.get("publication_date") or row.get("date") or ""),
         "online_date": str(row.get("online_date") or ""),
@@ -165,7 +167,7 @@ def render_card(row: dict, *, topic_id: str, topic_name: str, run_id: str,
         "relevance_category": str(row.get("relevance") or old.get("relevance_category") or ""),
         "recommendation_status": str(row.get("recommendation_status") or
                                      ("bootstrap_seed" if seed else "active" if pushed else old.get("recommendation_status") or "active")),
-        "paper_title": str(row.get("title") or ""),
+        "paper_title": plain(row.get("title") or ""),
         "feedback_decision": old.get("feedback_decision", ""),
         "review_status": old.get("review_status", "pending"),
         "feedback_updated_at": old.get("feedback_updated_at", ""),
@@ -179,7 +181,7 @@ def render_card(row: dict, *, topic_id: str, topic_name: str, run_id: str,
              f"- 发表时间：{_plain(row.get('date') or row.get('publication_date'))}",
              f"- Journal：{_plain(props['journal'])}",
              f"- DOI：{_plain(doi)}", f"- 原文链接：{_plain(row.get('url') or row.get('landing_url') or ('https://doi.org/'+doi if doi else ''))}",
-             "", "## 摘要", "", _plain(row.get("abstract")) or "未提供摘要。",
+             "", "## 摘要", "", normalize(row.get("abstract")) or "未提供摘要。",
              *_why_push(row, attention), "", END]
     return header + "\n".join(lines) + _generated_tail(previous)
 
@@ -239,7 +241,7 @@ def write_card(root: Path, row: dict, *, topic_id: str, topic_name: str,
         if not create:
             return None
         directory = root / seen_on[:10] / topic_id / attention
-        name = _readable_name(str(row.get("title") or ""), key, directory)
+        name = _readable_name(plain(row.get("title") or ""), key, directory)
         path = directory / name
         previous = ""
     else:

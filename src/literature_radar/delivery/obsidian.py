@@ -18,6 +18,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+from literature_radar.delivery.scientific import inline, plain
 from literature_radar.delivery.cards import END, card_key, frontmatter
 from literature_radar.delivery.review_ui import set_properties, review_state
 from literature_radar.private_paths import ensure_private_path
@@ -570,7 +571,7 @@ def _merge_card(source: str, existing: str) -> str:
 def _enrich_card(raw: str, metadata: dict | None) -> str:
     if not metadata or END not in raw or "## 我的评价" not in raw:
         return raw
-    safe = lambda value: " ".join(str(value or "未核实").split()).replace("<", "&lt;").replace(">", "&gt;")
+    safe = lambda value: inline(value or "未核实")
     lines = [METADATA_BEGIN, "## 文献元数据", "",
              f"- 期刊：{safe(metadata.get('journal'))}",
              f"- 科学相关性分数：{safe(metadata.get('score'))}",
@@ -713,7 +714,7 @@ def _topic_index(root: Path, section: str, topic: str, cards: list[dict], *, pre
         lines.extend([f"### {label}（{len(matching)}）", ""])
         for card in sorted(matching, key=lambda row: row["title"].casefold()):
             link = f"{prefix}/{card['relative'][:-3]}" if prefix else card["relative"][:-3]
-            label = str(card["title"]).replace("|", " ").replace("[", "(").replace("]", ")")
+            label = inline(plain(card["title"])).replace("|", " ").replace("[", "(").replace("]", ")")
             state = card["decision"] or "PENDING"
             lines.append(f"- [[{link}|{label}]] · {state}")
         lines.append("")
@@ -801,7 +802,7 @@ def _deliver_cards_locked(cards: list[Path], *, section: str, config: Path | Non
             if len(delivery_day) != 10 or date.fromisoformat(delivery_day).isoformat() != delivery_day:
                 raise ObsidianError("Card delivery date is invalid")
             item_id = f"{section}|{key}"
-            title = next((line[2:].strip() for line in raw.splitlines() if line.startswith("# ")), source.stem)
+            title = plain(next((line[2:].strip() for line in raw.splitlines() if line.startswith("# ")), source.stem))
             relative = _title_relative(manifest, item_id, section, topic, level, title,
                                        delivery_day=delivery_day if section == "Weekly" else None)
             prior = manifest["cards"].get(item_id)

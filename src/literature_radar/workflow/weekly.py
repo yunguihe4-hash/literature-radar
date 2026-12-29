@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
+from literature_radar.delivery.scientific import inline
 from literature_radar.attention.recommendation import recommend
 from literature_radar.attention.transfer import direct_species_evidence
 from literature_radar.attention.calibration import train_due, record_evidence
@@ -365,6 +366,9 @@ def _notify_high(store, bundle, binding_path, high_rows, overrides, notifiers, *
             binding = _read_binding(config=binding_path)
             if binding:
                 channels.append("obsidian")
+                if "desktop" in channels and notifiers is None:
+                    from literature_radar.delivery.notifiers import DesktopNotifier
+                    active["desktop"] = DesktopNotifier(binding=binding_path)
                 if "obsidian" not in active:
                     active["obsidian"] = ObsidianNotifier(Path(binding["vault_root"]))
         elif "obsidian" in configured_channels:
@@ -791,6 +795,7 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
                                    "why_recommended": row["why_recommended"],
                                    "topic_name": bundle["topic"]["display_name"],
                                    "journal": row["journal"],
+                                   "display_date": row["date"],
                                    "desktop_reason": ("匹配研究问题 · " + row["research_question_label"]
                                                       if row["research_question_label"] else row["research_alignment"]),
                                    "weekly_run_id": run_id,
@@ -930,17 +935,17 @@ def run_weekly(config_dir: Path, database: Path, output_dir: Path, *,
              f"检索候选：{summary['papers_seen']}；达到门槛：{report['qualified_count']}；最终推荐：{len(selected_rows)}", "",
              "## 本周推荐", ""]
     for row in selected_rows:
-        lines.extend([f"### {row['title']}", "",
+        lines.extend([f"### {inline(row['title'])}", "",
                       f"- 分数 / Attention：{row['score']} / {row['priority']}",
                       f"- 发表时间 / 精度 / 事件：{row['date'] or '未核实'} / {row['date_precision']} / {row['event']}",
-                      f"- 为什么推荐：{row['why_recommended'] or '待核对'}",
-                      f"- 研究问题：{row['research_question'] or '待核对'}",
-                      f"- 摘要或方法证据：{row['abstract'] or '未提供'}",
-                      f"- DOI / 原文：{row['doi'] or '未提供'} / {row['url'] or '未提供'}",
+                      f"- 为什么推荐：{inline(row['why_recommended']) or '待核对'}",
+                      f"- 研究问题：{inline(row['research_question']) or '待核对'}",
+                      f"- 摘要或方法证据：{inline(row['abstract']) or '未提供'}",
+                      f"- DOI / 原文：{inline(row['doi']) or '未提供'} / {inline(row['url']) or '未提供'}",
                       f"- Run ID：{run_id}", ""])
     lines.extend(["## Monitor", ""])
     for row in report["monitor"]:
-        lines.append(f"- {row['title']} — {row['event']} / {row['relevance']}")
+        lines.append(f"- {inline(row['title'])} — {row['event']} / {row['relevance']}")
     _write_atomic(output_dir / "weekly-report.md", "\n".join(lines) + "\n")
     if (scan_status != "DELIVERY_FAILED" and
             (scheduled or scan_status != "NOTIFICATION_FAILED")) and all(

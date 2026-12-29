@@ -9,8 +9,10 @@ import os
 import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 from typing import Mapping
 
+from literature_radar.delivery.scientific import inline
 from literature_radar.attention.recommendation import recommend
 from literature_radar.config import load_bundle
 from literature_radar.database.academic import AcademicStore
@@ -200,7 +202,7 @@ def export_review(output_dir: Path, report: dict) -> dict:
              "| Rank | Title | Year | Type | Journal | DOI | Relevance | Why recommended |",
              "|---:|---|---:|---|---|---|---|---|"]
     for row in report["papers"]:
-        safe = lambda value: str(value if value is not None else "未核实").replace("|", "\\|").replace("\n", " ")
+        safe = lambda value: inline(value if value is not None else "未核实").replace("|", "\\|").replace("\n", " ")
         lines.append("| " + " | ".join(safe(value) for value in
                      (row["rank"], row["title"], row["year"], row["document_type"], row["journal"], row["doi"],
                       row["relevance"],
@@ -208,18 +210,18 @@ def export_review(output_dir: Path, report: dict) -> dict:
     lines.extend(["", "## Evidence and borrowing details", ""])
     for row in report["papers"]:
         lines.extend([
-            f"### {row['rank']}. {row['title']}", "",
+            f"### {row['rank']}. {inline(row['title'])}", "",
             f"- Year / date basis: {row['year']} / {row['date_kind']} ({row['date']})",
-            f"- Document type: {row['document_type'] or '未核实'}",
-            f"- Journal: {row['journal'] or '未核实'}",
-            f"- DOI / original URL: {row['doi'] or '未核实'} / {row['url'] or '未核实'}",
-            f"- Abstract: {row['abstract'] or '未提供'}",
+            f"- Document type: {inline(row['document_type']) or '未核实'}",
+            f"- Journal: {inline(row['journal']) or '未核实'}",
+            f"- DOI / original URL: {inline(row['doi']) or '未核实'} / {inline(row['url']) or '未核实'}",
+            f"- Abstract: {inline(row['abstract']) or '未提供'}",
             f"- Relevance / transfer: {row['relevance']} / {row['transfer_type'] or '待审核'}",
-            f"- Transfer explanation: {json.dumps(row['transfer_explanation'], ensure_ascii=False) if row['transfer_explanation'] else '待审核'}",
-            f"- Research question: {row['research_question'] or '待审核'}",
-            f"- Evidence: {json.dumps(row['evidence'], ensure_ascii=False) if row['evidence'] else '摘要证据不足'}",
-            f"- Why recommended: {row['why_recommended'] or '待审核'}",
-            f"- Borrowing value: {row['borrowing_value'] or '待审核'}",
+            f"- Transfer explanation: {inline(json.dumps(row['transfer_explanation'], ensure_ascii=False)) if row['transfer_explanation'] else '待审核'}",
+            f"- Research question: {inline(row['research_question']) or '待审核'}",
+            f"- Evidence: {inline(json.dumps(row['evidence'], ensure_ascii=False)) if row['evidence'] else '摘要证据不足'}",
+            f"- Why recommended: {inline(row['why_recommended']) or '待审核'}",
+            f"- Borrowing value: {inline(row['borrowing_value']) or '待审核'}",
             f"- Review required: {'yes' if row['review_required'] else 'no'}", "",
         ])
     _write_atomic(output_dir / "bootstrap-report.md", "\n".join(lines) + "\n")
@@ -232,7 +234,7 @@ def export_review(output_dir: Path, report: dict) -> dict:
             attention="BOOTSTRAP_SEED"))
     card_index = ["# 初始文献卡片：" + report["topic_id"], "",
                   f"目标 30 篇；当前 {len(card_paths)} 篇；状态 {report['completeness']}", ""]
-    card_index.extend(f"- [{row['title']}]({path.relative_to(output_dir).as_posix()})"
+    card_index.extend(f"- [{inline(row['title'])}]({quote(path.relative_to(output_dir).as_posix())})"
                       for row, path in zip(report["papers"], card_paths))
     _write_atomic(output_dir / "card-index.md", "\n".join(card_index) + "\n")
     tsv = output_dir / "bootstrap-review.tsv"

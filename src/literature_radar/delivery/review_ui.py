@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 
+from literature_radar.delivery.scientific import plain
 from literature_radar.delivery.cards import FRONT, frontmatter
 
 DECISIONS = {"must_read": "很重要", "keep": "有用", "later": "一般", "discard": "没用"}
@@ -71,7 +72,7 @@ def migrate_legacy_card(text: str, *, formal_decision: str | None = None,
     if formal_decision is not None and formal_decision != legacy_decision:
         raise ValueError("formal Feedback conflicts with card choice")
     decision = formal_decision or legacy_decision or ""
-    updates = {"paper_title": title, "feedback_decision": decision,
+    updates = {"paper_title": plain(title), "feedback_decision": decision,
                "review_status": "reviewed" if decision else "pending",
                "feedback_updated_at": feedback_updated_at,
                "feedback_sync_status": "synced" if formal_decision else "not_synced",

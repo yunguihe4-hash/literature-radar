@@ -441,6 +441,11 @@ def main(argv: list[str] | None = None) -> int:
     restore = sub.add_parser("restore", help="Restore into a new database path")
     restore.add_argument("--backup", type=Path, required=True)
     restore.add_argument("--output", type=Path, required=True)
+    notification = sub.add_parser("notification").add_subparsers(dest="notification_command", required=True)
+    preview = notification.add_parser("preview", help="Show one HIGH example or a read-only delivered card")
+    preview.add_argument("--topic", help="Example label, or Topic ID with --paper-id")
+    preview.add_argument("--paper-id")
+    preview.add_argument("--binding-file", type=Path)
     sub.add_parser("test-desktop", help="Send one local test banner without opening a database")
     retry = sub.add_parser("retry-notifications", help="Reset failed notification attempts after fixing a channel")
     retry.add_argument("--database", type=Path, required=True)
@@ -802,6 +807,14 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"backup": str(backup_database(args.database, args.output))}))
         elif args.command == "restore":
             print(json.dumps({"restored": str(restore_database(args.backup, args.output))}))
+        elif args.command == "notification":
+            from literature_radar.delivery.preview import preview
+            try:
+                receipt = preview(args.topic, args.paper_id, args.binding_file)
+            except DesktopUnavailable as exc:
+                print(str(exc), file=sys.stderr)
+                return 3
+            print(json.dumps({"preview": True, "notification_id": receipt}))
         elif args.command == "test-desktop":
             try:
                 receipt = DesktopNotifier(test=True).send({"priority": "HIGH", "paper": {}}, "test")

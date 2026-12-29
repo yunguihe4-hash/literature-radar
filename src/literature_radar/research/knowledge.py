@@ -9,6 +9,7 @@ import json
 import re
 from pathlib import Path
 
+from literature_radar.delivery.scientific import inline, plain
 from literature_radar.private_paths import ensure_private_path
 from literature_radar.research.knowledge_graph import KnowledgeGraphGenerator
 
@@ -27,7 +28,7 @@ def _yaml(value) -> str:
 
 def _note(candidate: dict, evaluation: dict, snapshot: dict) -> str:
     topic, run_id = snapshot["topic_id"], snapshot["run_id"]
-    title = candidate["title"]
+    title = plain(candidate["title"])
     authors = candidate.get("authors") or []
     methods = evaluation["key_methods"]
     findings = evaluation["key_findings"]
@@ -36,18 +37,18 @@ def _note(candidate: dict, evaluation: dict, snapshot: dict) -> str:
     author_lines = ["authors:", *[f"  - {_yaml(author)}" for author in authors]] if authors else ["authors: []"]
     year = (candidate.get("publication_date") or candidate.get("online_date") or "")[:4]
     frontmatter = ["---", f"title: {_yaml(title)}", *author_lines,
-                   f"year: {_yaml(year)}", f"journal: {_yaml(candidate.get('journal'))}",
+                   f"year: {_yaml(year)}", f"journal: {_yaml(plain(candidate.get('journal')))}",
                    f"doi: {_yaml(candidate.get('doi'))}", f"topic: {_yaml(topic)}",
                    f"score: {evaluation['overall_score']:.2f}", "tags:",
                    *[f"  - {_yaml(tag)}" for tag in tags],
                    f"radar_paper_id: {_yaml(candidate['paper_id'])}",
                    f"radar_run_id: {_yaml(run_id)}", "---", ""]
-    lines = frontmatter + ["# Summary", "", evaluation["chinese_summary"] or "—", "",
-                           "## Why important", "", evaluation["recommendation_reason"] or "—", "",
-                           "## Methods", "", *([f"- {item}" for item in methods] or ["- —"]), "",
-                           "## Key findings", "", *([f"- {item}" for item in findings] or ["- —"]), "",
+    lines = frontmatter + ["# Summary", "", inline(evaluation["chinese_summary"]) or "—", "",
+                           "## Why important", "", inline(evaluation["recommendation_reason"]) or "—", "",
+                           "## Methods", "", *([f"- {inline(item)}" for item in methods] or ["- —"]), "",
+                           "## Key findings", "", *([f"- {inline(item)}" for item in findings] or ["- —"]), "",
                            "## Relation to current project", "",
-                           evaluation["direct_relevance"] or "—", "",
+                           inline(evaluation["direct_relevance"]) or "—", "",
                            "_Generated from stored metadata and human evaluation; no full-text access is implied._", ""]
     return "\n".join(lines)
 

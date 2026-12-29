@@ -4,15 +4,16 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from literature_radar.delivery.scientific import inline
 from literature_radar.private_paths import ensure_private_path
 
 
 def _text(value) -> str:
-    return str(value) if value not in (None, "") else "—"
+    return inline(value) if value not in (None, "") else "—"
 
 
 def _list(values: list[str]) -> str:
-    return "；".join(values) if values else "—"
+    return "；".join(map(inline, values)) if values else "—"
 
 
 def _mode_sections(snapshot: dict) -> list[str]:
@@ -87,7 +88,7 @@ def render_review_report(run_dir: Path, output: Path) -> dict:
         if row["paper_id"] not in selected:
             continue
         paper = candidates[row["paper_id"]]
-        lines += [f"### {paper['title']}", "",
+        lines += [f"### {inline(paper['title'])}", "",
                   f"- 作者：{_list(paper['authors'])}",
                   f"- 发表/上线：{_text(paper['publication_date'] or paper['online_date'])}",
                   f"- 期刊：{_text(paper['journal'])}",
@@ -105,15 +106,15 @@ def render_review_report(run_dir: Path, output: Path) -> dict:
         lines += ["没有论文达到推荐阈值。", ""]
     lines += ["## Monitor 与排除", ""]
     other = [row for row in result["evaluations"] if row["paper_id"] not in selected]
-    lines += [f"- {candidates[row['paper_id']]['title']}（{row['overall_score']:.2f}；{row['recommendation']}）"
+    lines += [f"- {inline(candidates[row['paper_id']]['title'])}（{row['overall_score']:.2f}；{row['recommendation']}）"
               for row in other] or ["无。"]
     if mode == "citation-expand" and snapshot.get("mode_context"):
         context = snapshot["mode_context"]
         lines += ["", "## Seed papers", ""]
-        lines += [f"- {seed['title']}（DOI {_text(seed['doi'])}；paper_id {seed['paper_id']}）"
+        lines += [f"- {inline(seed['title'])}（DOI {_text(seed['doi'])}；paper_id {seed['paper_id']}）"
                   for seed in context.get("seed_papers", [])] or ["无。"]
         lines += ["", "## 多Seed共同连接论文", ""]
-        lines += [f"- {candidates[item['paper_id']]['title']}：seed_count={item['seed_count']}；"
+        lines += [f"- {inline(candidates[item['paper_id']]['title'])}：seed_count={item['seed_count']}；"
                   f"关系={_list(item['relations'])}；来源={_list(item['providers'])}"
                   for item in context.get("multi_seed", []) if item["paper_id"] in candidates] or ["无。"]
     if snapshot.get("lineage"):

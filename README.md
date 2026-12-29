@@ -1,6 +1,6 @@
 # Literature Radar
 
-**Core v0.3.4** · **Obsidian Bridge v0.2.4** · **MIT**
+**Core v0.3.5** · **Obsidian Bridge v0.2.4** · **MIT**
 
 Literature Radar helps researchers discover recent papers, inspect why they were recommended, and record reading decisions. Every research Topic has its own searches, provider checkpoints, recommendations, feedback, and training history. The core runs locally; online requests occur only when you invoke discovery, Bootstrap, or Weekly.
 
@@ -9,6 +9,20 @@ It grew out of a literature workflow in AI_OS. This package runs independently o
 **Supported deployment:** Linux with Python 3.11 or newer. The automatic schedule uses a systemd user timer. Other operating systems have not been independently validated.
 
 **Weekly HIGH alerts** use the logged-in Linux desktop even with Obsidian closed. New Linux CLI Topics default to desktop. Install `notify-send` with `--print-id` support, or choose `--notification none` for private or headless deployments. See [setup, a one-banner test and troubleshooting](docs/deployment.md#high-desktop-alerts-on-linux).
+
+## Preview a HIGH notification
+
+Run these commands from the installed environment in your graphical session.
+
+```sh
+literature-radar notification preview
+literature-radar notification preview --topic "Example plant signals"
+literature-radar notification preview --topic TOPIC_ID --paper-id PAPER_ID --binding-file "$LR_DATA/config/obsidian.json"
+```
+
+The first two use a fictional paper. For a delivered card, copy its `paper_id` from the note source. Use the Topic ID if several Topics share it. A preview displays the selected paper as HIGH regardless of its recorded priority. It never opens SQLite, queues a push or changes feedback. A 15-second timeout is requested. The desktop decides how long it stays visible. See [Linux action support](docs/deployment.md#high-desktop-alerts-on-linux).
+
+Core 0.3.5 formats common JATS and HTML tags, entities, paragraphs, italics and scientific superscripts and subscripts at display time. Markdown cards and reports retain formatting. Notifications use plain text. Original evidence, scores and ranking inputs stay unchanged. Unrecognized or damaged markup can trigger a review warning. Check the original for complex formulas. An upgrade does not rename or bulk-edit historical files.
 
 ## Quick start
 

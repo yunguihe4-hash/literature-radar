@@ -76,7 +76,7 @@ class HighDesktopTests(unittest.TestCase):
             self.assertEqual(topic["runs"][0]["notification"]["eligible_high_count"], 1)
         command = self.send.call_args.args[0]
         self.assertEqual(command[-2], "Literature Radar | HIGH 新文献")
-        for field in ("Fictional Signal Study", record()["title"], "Journal " + record()["journal"]):
+        for field in ("Fictional Signal Study", record()["title"], record()["journal"] + " · "):
             self.assertIn(field, command[-1])
         self.assertNotIn(record()["abstract"], command[-1])
         self.assertTrue(all(t["status"] == "NOT_DUE" for t in self.scheduled()["topics"]))
@@ -160,9 +160,9 @@ class HighDesktopTests(unittest.TestCase):
     def test_markup_paths_and_non_high_payload(self):
         body = desktop_body({"topic_name": "A & B", "paper": {"title": "<b>" + "x" * 300},
                              "desktop_reason": "NOT_VERIFIED", "journal": str(self.root / "file")})
-        self.assertTrue(body.startswith("A &amp; B\n&lt;b&gt;"))
+        self.assertTrue(body.startswith("A &amp; B\nxxx"))
         self.assertTrue(body.endswith("…"))
-        self.assertLess(len(body), 140)
+        self.assertLess(len(body), 195)
         for level in ("MEDIUM", "LOW"):
             with self.assertRaises(DesktopUnavailable):
                 DesktopNotifier().send({"priority": level}, "fixture")

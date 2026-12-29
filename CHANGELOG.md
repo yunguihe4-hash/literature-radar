@@ -1,5 +1,12 @@
 # Release notes
 
+## v0.3.5 — Scientific Text Cleanup and HIGH Notification Preview
+
+- Preview one fictional HIGH alert or a paper already delivered to a bound Vault. Preview bypasses the database, push history and notification queue.
+- Show the publication date, a longer title and the configured research question. On supported Linux desktops, click to open the matching Obsidian card.
+- Render common HTML and JATS formatting in Markdown and emit escaped plain text on desktop. Keep original provider evidence, scientific scoring, ranking, identifiers and feedback unchanged.
+- Bridge stays at 0.2.4. No schema change, historical replay or automatic rewriting of existing notes.
+
 ## v0.3.4 — Reliable HIGH Desktop Notifications
 
 - Show compact native Linux alerts for newly delivered Weekly HIGH papers. Record daemon IDs and per-channel outcomes. Test a fictional banner with `literature-radar test-desktop`.

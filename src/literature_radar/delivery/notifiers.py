@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from literature_radar.delivery.scientific import inline, plain
 from literature_radar.delivery.cards import _readable_name
 
 
@@ -21,8 +22,7 @@ class UnavailableNotifier:
 
 
 def _safe(value) -> str:
-    return (str(value or "").replace("\r", " ").replace("\n", " ")
-            .replace("<", "&lt;").replace(">", "&gt;").strip())
+    return inline(value)
 
 
 def render_alert(payload: dict) -> str:
@@ -86,7 +86,7 @@ class ObsidianNotifier:
                      if candidate.is_file() and not candidate.is_symlink()
                      and identity_marker in candidate.read_text(encoding="utf-8")), None)
         if path is None:
-            path = folder / _readable_name(paper["title"], identity, folder)
+            path = folder / _readable_name(plain(paper["title"]), identity, folder)
         if path.is_symlink() or not path.resolve().is_relative_to(self.vault):
             raise NotificationUnavailable("Inbox note resolves outside Vault")
         marker = f"<!-- literature-radar-version:{payload['content_version']} -->"
@@ -111,21 +111,31 @@ class ObsidianNotifier:
 def _desktop_field(value, limit: int) -> str:
     if not isinstance(value, str):
         return ""
-    text = " ".join(value.split())
+    if "\0" in value:
+        return ""
+    text = plain(value)
     if (text.startswith(("{", "[", "---", "Traceback")) or
             re.search(r"NOT_VERIFIED|file://|(?:^|[\s:(])(?:~?/|[A-Z]:\\)|\b[0-9a-f]{32,}\b",
-                      text, re.I) or "\0" in text):
+                      text, re.I)):
         return ""
-    return html.escape(text if len(text) <= limit else text[:limit - 1] + "…", quote=False)
+    if len(text) > limit:
+        prefix = text[:limit - 1]
+        space = prefix.rfind(" ")
+        text = (prefix[:space] if space > limit * .7 else prefix) + "…"
+    return html.escape(text, quote=False)
 
 
 def desktop_body(payload: dict) -> str:
     paper = payload["paper"]
-    journal = _desktop_field(payload.get("journal") or paper.get("journal"), 54)
-    lines = [_desktop_field(payload.get("topic_name"), 40),
-             _desktop_field(paper.get("title"), 110),
-             "Journal " + journal if journal else "",
-             _desktop_field(payload.get("desktop_reason"), 64)]
+    journal = _desktop_field(payload.get("journal") or paper.get("journal"), 65)
+    date = _desktop_field(payload.get("display_date") or paper.get("publication_date"), 10)
+    reason = _desktop_field(payload.get("desktop_reason"), 72)
+    if reason.startswith("匹配研究问题 · "):
+        reason = "对应课题问题「" + reason.removeprefix("匹配研究问题 · ") + "」"
+    lines = [_desktop_field(payload.get("topic_name"), 48),
+             _desktop_field(paper.get("title"), 180),
+             " · ".join(filter(None, (journal, date))),
+             "推荐理由：" + reason if reason else ""]
     return "\n".join(filter(None, lines))
 
 
@@ -138,7 +148,11 @@ class DesktopTemporarilyUnavailable(DesktopUnavailable):
 
 
 class DesktopNotifier:
-    def __init__(self, *, test: bool = False):
+    def __init__(self, *, test: bool = False, preview: bool = False,
+                 binding: Path | None = None, uri: str | None = None):
+        self.preview = preview
+        self.binding = binding
+        self.uri = uri
         self.test = test
 
     def send(self, payload: dict, idempotency_key: str) -> int:
@@ -147,11 +161,25 @@ class DesktopNotifier:
         binary = shutil.which("notify-send")
         if not binary:
             raise DesktopUnavailable("notify-send missing from PATH")
-        title = "Literature Radar | HIGH 新文献"
+        title = ("【预览】" if self.preview else "") + "Literature Radar | HIGH 新文献"
         message = desktop_body(payload)
         if self.test:
             title = "Literature Radar | HIGH 通知测试"
             message = "HIGH 文献桌面通知功能验证\n此为测试消息，无需处理"
+        uri = self.uri
+        if self.binding and not self.test:
+            from literature_radar.delivery.preview import bound_card
+            try:
+                _, uri = bound_card(self.binding, payload["paper"]["paper_id"], payload["topic_id"])
+            except (OSError, KeyError, TypeError, ValueError):
+                uri = None
+        if uri:
+            from literature_radar.delivery.desktop_action import send_action
+            receipt = send_action(title, message, uri, 15000 if self.preview else -1)
+            if receipt is not None:
+                if receipt <= 0:
+                    raise DesktopUnavailable("desktop action receipt unknown")
+                return receipt
         env = os.environ.copy()
         runtime = env.get("XDG_RUNTIME_DIR")
         if runtime and not env.get("DBUS_SESSION_BUS_ADDRESS"):
@@ -160,7 +188,8 @@ class DesktopNotifier:
                 env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(bus)
         try:
             result = subprocess.run(
-                [binary, "--app-name=Literature Radar", "--print-id", "--", title, message],
+                [binary, "--app-name=Literature Radar", "--print-id", "--icon=applications-science",
+                 *(["--expire-time=15000"] if self.preview else []), "--", title, message],
                 capture_output=True, timeout=10, check=False, env=env,
                 encoding="utf-8", errors="replace")
         except subprocess.TimeoutExpired as exc:
