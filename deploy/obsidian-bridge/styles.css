@@ -8,3 +8,34 @@
 .lr-feedback-discard.is-selected { background: color-mix(in srgb, var(--color-red, #dc2626) 65%, #000); border-color: var(--color-red, #dc2626); }
 .lr-feedback-current { flex-basis: 100%; color: var(--text-normal); font-weight: 600; margin-top: .2rem; }
 .lr-compact-properties .metadata-property:not(:is([data-property-key="topic"], [data-property-key="doi"], [data-property-key="journal"], [data-property-key="publication_date"], [data-property-key="attention"], [data-property-key="feedback_decision"])) { display: none !important; }
+
+/* Keep the native folder label and its collapse/drag targets intact. */
+.nav-folder-title:has(> .lr-folder-pager) .nav-folder-title-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lr-folder-pager:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  flex: none;
+  padding-inline-start: 4px;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.lr-folder-pager button {
+  padding: 0;
+  width: 20px;
+  height: 19px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text-normal);
+  box-shadow: none;
+  background: transparent;
+  cursor: pointer;
+}
+.lr-folder-pager button:hover:not(:disabled) { background: var(--background-modifier-hover); }
+.lr-folder-pager button:disabled { opacity: .35; cursor: default; }

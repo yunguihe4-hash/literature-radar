@@ -14,7 +14,7 @@ literature-radar notification preview --topic TOPIC_ID --paper-id PAPER_ID --bin
 
 预览始终以 HIGH 样式显示，不打开数据库，不写入推送或反馈记录。系统请求显示 15 秒，实际时间由桌面决定。支持通知操作且绑定有效时，可在发出后 90 秒内点击打开对应卡片。依赖和降级方式见[安装说明](deployment.md#high-desktop-alerts-on-linux)。
 
-卡片、索引及报告在显示时处理常见 HTML 实体、JATS 标签、斜体、粗体和上下标。桌面通知使用纯文本。原始证据、评分、排序和训练输入保持不变。遇到未知标记或损坏编码会提示复核，复杂公式请对照原文。升级不会自动改名或批量改写历史卡片。Bridge 保持 0.2.4。
+卡片、索引及报告在显示时处理常见 HTML 实体、JATS 标签、斜体、粗体和上下标。桌面通知使用纯文本。原始证据、评分、排序和训练输入保持不变。遇到未知标记或损坏编码会提示复核，复杂公式请对照原文。升级不会自动改名或批量改写历史卡片。Bridge 当前版本为 0.2.5。
 
 ## 1. 安装和初始化
 
@@ -48,7 +48,9 @@ mkdir -p "$LR_DATA/config" "$LR_DATA/output" "$LR_DATA/backups"
 
 ## 3. Obsidian 与 Weekly
 
-`obsidian setup --mode create --parent-dir 目录 --name Vault名 --binding-file "$LR_DATA/config/obsidian.json" --yes` 创建独立 Vault；已有 Vault 使用 `--mode existing --vault VAULT路径 --binding-file "$LR_DATA/config/obsidian.json" --yes`。Weekly 从 `CONFIG_ROOT/obsidian.json` 读取绑定，因此这里必须使用该路径。已有 Vault 只写自己的 `Literature-Radar/` 命名空间，并检查冲突。使用 `python3 deploy/obsidian-bridge/install.py --vault VAULT路径` 将 Bridge 0.2.3 装入所选 Vault，再在 Obsidian 社区插件设置中启用。Bridge 提供反馈按钮、Dashboard 和反馈状态，不需要 Meta Bind、Dataview 或 Metadata Visuals。安装脚本遇到现有 Bridge 时需要显式 `--upgrade`，先备份旧目录并保留私有 data.json 和 Outbox。
+`obsidian setup --mode create --parent-dir 目录 --name Vault名 --binding-file "$LR_DATA/config/obsidian.json" --yes` 创建独立 Vault；已有 Vault 使用 `--mode existing --vault VAULT路径 --binding-file "$LR_DATA/config/obsidian.json" --yes`。Weekly 从 `CONFIG_ROOT/obsidian.json` 读取绑定，因此这里必须使用该路径。已有 Vault 只写自己的 `Literature-Radar/` 命名空间，并检查冲突。使用 `python3 deploy/obsidian-bridge/install.py --vault VAULT路径` 将 Bridge 0.2.5 装入所选 Vault，再在 Obsidian 社区插件设置中启用。Bridge 提供反馈按钮、Dashboard 和反馈状态，不需要 Meta Bind、Dataview 或 Metadata Visuals。安装脚本遇到现有 Bridge 时需要显式 `--upgrade`，先备份旧目录并保留私有 data.json 和 Outbox。
+
+Bridge 在文件浏览器的 Weekly、Bootstrap 和 Inbox/Literature 目录中每页最多显示 **8 项**。用目录右侧箭头翻页，每个目录独立记住当前页。可在「设置 → Literature Radar Bridge → 文献目录每页显示条数」选择 1–8 项。Weekly 按日期从新到旧排列，旧版无日期目录排在后面。卡片优先按发表时间倒序，兼容旧卡片自动区中的发表时间。缺失时依次使用交付、首次推荐或首次收录日期。搜索会覆盖所有页面，清空搜索后恢复分页。翻页不会移动或修改卡片。
 
 Bootstrap 卡片位于 `Bootstrap/<topic>/BOOTSTRAP_SEED/`；Weekly 新卡片位于 `Weekly/YYYY-MM-DD/<topic>/<HIGH|MEDIUM|LOW>/`。旧的无日期目录继续兼容。人工笔记区不会被重复交付覆盖。首次 Bootstrap 的暂存卡片可在绑定 Vault 后执行 `obsidian deliver --binding-file BINDING.json --cards-dir CARDS目录 --section Bootstrap` 交付。
 
@@ -81,4 +83,4 @@ Topic、Focus、反馈和 Memory 在私有 config 目录；SQLite 在 `--databas
 
 备份还需单独复制私有 config、反馈和 Vault；SQLite 备份并不包含它们。升级前保存并验证备份，再在新虚拟环境安装 wheel，验证配置和 CLI 后切换定时服务。卸载时只禁用自己的 timer、删除自己的虚拟环境；数据和 Vault 由用户决定是否保留。详情见[备份与恢复](backup-restore.md)。
 
-Core 版本为 0.3.1，Bridge 独立版本为 0.2.3。源码和发行包采用 [MIT 许可证](../LICENSE)；[第三方说明](../THIRD_PARTY_NOTICES.md)列出了依赖和 Provider 内容边界。维护者的个人环境曾完成真实 Weekly；新用户全新安装、双 Topic Bootstrap、Weekly、反馈隔离、Obsidian 交付和 systemd 在隔离 mock 环境通过验收。尚未在全新用户环境验证五源真实联网运行；Linux/systemd 已验证，其他平台未验证。Provider 部分成功和 checkpoint 恢复属于支持范围；没有科学关联论文时可以推荐 0 篇。
+Core 版本为 0.3.5，Bridge 独立版本为 0.2.5。源码和发行包采用 [MIT 许可证](../LICENSE)；[第三方说明](../THIRD_PARTY_NOTICES.md)列出了依赖和 Provider 内容边界。维护者的个人环境曾完成真实 Weekly；新用户全新安装、双 Topic Bootstrap、Weekly、反馈隔离、Obsidian 交付和 systemd 在隔离 mock 环境通过验收。尚未在全新用户环境验证五源真实联网运行；Linux/systemd 已验证，其他平台未验证。Provider 部分成功和 checkpoint 恢复属于支持范围；没有科学关联论文时可以推荐 0 篇。

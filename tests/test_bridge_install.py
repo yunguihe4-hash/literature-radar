@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +19,12 @@ spec.loader.exec_module(bridge_installer)
 
 
 class BridgeInstallTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js required for Bridge UI tests")
+    def test_explorer(self) -> None:
+        result = subprocess.run(["node", "--test", str(Path(__file__).with_name("bridge-explorer.test.cjs"))],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_install_upgrade_and_collision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             vault = Path(directory) / "vault"

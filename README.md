@@ -1,6 +1,6 @@
 # Literature Radar
 
-**Core v0.3.5** · **Obsidian Bridge v0.2.4** · **MIT**
+**Core v0.3.5** · **Obsidian Bridge v0.2.5** · **MIT**
 
 Literature Radar helps researchers discover recent papers, inspect why they were recommended, and record reading decisions. Every research Topic has its own searches, provider checkpoints, recommendations, feedback, and training history. The core runs locally; online requests occur only when you invoke discovery, Bootstrap, or Weekly.
 
@@ -62,6 +62,8 @@ Remove `--dry-run` for a manual online Weekly run. `weekly run-scheduled --confi
 ## Obsidian and feedback
 
 `obsidian setup` binds a dedicated or existing Vault. An existing Vault gets an isolated `Literature-Radar/` namespace; ownership checks protect unrelated files and manual notes. Install the [Bridge](deploy/obsidian-bridge/README.md) only into the selected Vault. It requires Obsidian desktop 1.13.1 or newer; no private plugin data, credentials, or feedback are bundled.
+
+The file explorer shows up to **8 items per folder page** under Weekly, Bootstrap and Inbox/Literature. Use the arrows next to the folder name to change pages, or choose 1–8 items in the Bridge settings. Weekly dates run newest first, followed by undated legacy folders. Review cards use the publication date, including the generated date line on older cards, then fall back to delivery or first recommendation dates. Explorer search includes all pages. Paging does not move or edit any note.
 
 Bootstrap cards use `Bootstrap/<topic>/BOOTSTRAP_SEED/`. New Weekly cards use `Weekly/YYYY-MM-DD/<topic>/<HIGH|MEDIUM|LOW>/`; older undated paths remain readable. The Bridge presents four choices per card, refreshes the Dashboard, and writes a local outbox. Import decisions with `feedback sync-outbox --binding-file BINDING.json --config-dir TOPIC_DIR --database STATE_DB`. Training remains separate per Topic; each 30 distinct human reviewed papers forms the next batch, subject to existing model activation safeguards. Inspect with `attention training-status --config-dir TOPIC_DIR` and `attention training-history --config-dir TOPIC_DIR`.
 

@@ -1,5 +1,11 @@
 # Release notes
 
+## Obsidian Bridge 0.2.5 — Newest-first folders
+
+- Show the newest Weekly folders first and order cards by publication date, including older cards without a date property.
+- Browse each managed folder in independent pages of up to eight entries. Search covers all pages. The Bridge setting accepts 1–8 entries per page.
+- Core stays at 0.3.5. No database, card, feedback, discovery or scheduler changes.
+
 ## v0.3.5 — Scientific Text Cleanup and HIGH Notification Preview
 
 - Preview one fictional HIGH alert or a paper already delivered to a bound Vault. Preview bypasses the database, push history and notification queue.

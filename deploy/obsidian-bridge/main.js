@@ -142,21 +142,280 @@ function replaceLive(text, block, summaryBlock) {
   return updated;
 }
 
+// Only the delivery tree is managed. A personal Vault may have its own Weekly folder.
+const PAGE_SIZE = 8;
+function deliveryPrefix(vault) {
+  for (const prefix of ['', 'Literature-Radar/']) {
+    try {
+      const marker = JSON.parse(fs.readFileSync(path.join(vault.adapter.basePath, prefix,
+        'System/delivery/namespace.json'), 'utf8'));
+      if (marker.namespace === 'Literature-Radar' && marker.schema_version === 2 &&
+          (prefix || marker.layout === 'dedicated-root')) return prefix;
+    } catch { /* Unbound Vault or inaccessible marker. Keep the native explorer. */ }
+  }
+  return null;
+}
+
+function managedFolder(folder, prefix) {
+  if (prefix === null || !folder?.path.startsWith(prefix)) return false;
+  return /^(?:Bootstrap|Weekly|Inbox\/Literature)(?:\/|$)/.test(folder.path.slice(prefix.length));
+}
+
+function isoDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? value : '';
+}
+
+function legacyDate(text) {
+  const body = /<!-- AUTO-GENERATED:BEGIN -->([\s\S]*?)<!-- AUTO-GENERATED:END -->/.exec(text);
+  return body ? isoDate(/^- 发表时间：\s*(\d{4}-\d{2}-\d{2})\s*$/m.exec(body[1])?.[1]) : '';
+}
+
+function cardDate(meta, legacy) {
+  if (meta?.type !== 'literature-review-card') return '';
+  return isoDate(meta.publication_date) || legacy || isoDate(meta.delivery_date) ||
+    isoDate(meta.first_recommended) || isoDate(meta.first_seen);
+}
+
+function orderedItems(items, dateFor) {
+  // Obsidian's file sort preference does not affect folder names. Keep the
+  // original order as the tie-breaker, without changing Vault children.
+  const keyed = items.map(item => {
+    const file = item.file;
+    const folder = Array.isArray(file.children);
+    const date = folder ? isoDate(file.name) : dateFor(file);
+    return { item, folder, date };
+  });
+  keyed.sort((a, b) => Number(b.folder) - Number(a.folder) || b.date.localeCompare(a.date));
+  return keyed.map(entry => entry.item);
+}
+
+function pageBounds(count, wanted, size) {
+  const pages = Math.max(1, Math.ceil(count / size));
+  const page = Math.max(0, Math.min(wanted, pages - 1));
+  return { pages, page, start: page * size };
+}
+
+function makePager(el, move) {
+  const bar = el.ownerDocument.createElement('span');
+  bar.className = 'lr-folder-pager';
+  for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick', 'keydown', 'keyup'])
+    bar.addEventListener(type, event => event.stopPropagation());
+  const arrow = (label, glyph, delta) => {
+    const button = el.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.textContent = glyph;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.addEventListener('click', () => move(delta));
+    bar.appendChild(button);
+    return button;
+  };
+  const prev = arrow('上一页', '‹', -1);
+  const info = el.ownerDocument.createElement('span');
+  info.setAttribute('aria-live', 'polite');
+  bar.appendChild(info);
+  const next = arrow('下一页', '›', 1);
+  el.appendChild(bar);
+  return { bar, prev, next, info };
+}
+
+function attachExplorer(view, dateFor, prefix, size) {
+  // Obsidian virtualizes its tree. Page the native items before layout so
+  // off-screen rows still sort correctly and no empty scroll space is left.
+  if (!view?.fileItems || typeof view.getSortedFolderItems !== 'function' ||
+      typeof view.requestSort !== 'function' || typeof view.sort !== 'function' ||
+      typeof view.tree?.setSearchFilter !== 'function') return null;
+  const states = new Map();
+  const restore = [];
+  let active = true;
+  function wrap(target, name, hook) {
+    const original = target[name];
+    if (typeof original !== 'function') return;
+    const own = Object.hasOwn(target, name);
+    const delegate = original.bind(target);
+    const wrapper = (...args) => active ? hook(delegate, ...args) : delegate(...args);
+    target[name] = wrapper;
+    restore.push(() => {
+      if (target[name] !== wrapper) return;
+      if (own) target[name] = original;
+      else delete target[name];
+    });
+  }
+
+  function remove(folder) {
+    states.get(folder)?.bar.remove();
+    states.delete(folder);
+  }
+
+  function changePage(folder, delta) {
+    const state = states.get(folder);
+    if (!state) return;
+    state.page += delta;
+    view.tree.clearSelectedDoms?.();
+    view.tree.setFocusedItem?.(view.fileItems[folder.path]);
+    view.requestSort();
+  }
+
+  wrap(view, 'getSortedFolderItems', (original, folder) => {
+    const items = original(folder);
+    if (!managedFolder(folder, prefix) || !Array.isArray(items) ||
+        !items.every(item => item?.file)) {
+      remove(folder);
+      return items;
+    }
+    const ordered = orderedItems(items, dateFor);
+    const parent = view.fileItems[folder.path]?.selfEl;
+    if (ordered.length <= size || !parent?.ownerDocument) {
+      remove(folder);
+      return ordered;
+    }
+    let state = states.get(folder);
+    if (!state || state.bar.parentElement !== parent) {
+      remove(folder);
+      state = { ...makePager(parent, delta => changePage(folder, delta)), page: 0 };
+      states.set(folder, state);
+    }
+    const { page, pages, start } = pageBounds(ordered.length, state.page, size);
+    state.page = page;
+    state.items = ordered;
+    state.bar.hidden = Boolean(view.searchQuery);
+    state.prev.disabled = page === 0;
+    state.next.disabled = page + 1 === pages;
+    state.info.textContent = `${page + 1}/${pages}`;
+    state.info.title = `第 ${start + 1}–${Math.min(start + size, ordered.length)} 项，共 ${ordered.length} 项`;
+    return view.searchQuery ? ordered : ordered.slice(start, start + size);
+  });
+
+  wrap(view.tree, 'setSearchFilter', (original, ...args) => {
+    const result = original(...args);
+    view.requestSort();
+    return result;
+  });
+
+  // Reveal can target a file several pages deep. Make each ancestor visible
+  // before native focus/scroll, without snapping back on manual page changes.
+  let revealing = false;
+  function showPath(file) {
+    if (view.searchQuery || revealing) return;
+    let changed = false;
+    for (let child = file; child?.parent; child = child.parent) {
+      const state = states.get(child.parent);
+      if (!state) continue;
+      const index = state.items.findIndex(item => item.file === child);
+      if (index < 0 || Math.floor(index / size) === state.page) continue;
+      state.page = Math.floor(index / size);
+      changed = true;
+    }
+    if (changed) {
+      revealing = true;
+      try { view.sort(); } finally { revealing = false; }
+    }
+  }
+  wrap(view, 'revealInFolder', (original, file, ...args) => {
+    showPath(file);
+    return original(file, ...args);
+  });
+  wrap(view, 'onFileOpen', (original, file, ...args) => {
+    if (view.autoRevealFile) showPath(file);
+    return original(file, ...args);
+  });
+  wrap(view, 'onDelete', (original, file, ...args) => {
+    remove(file);
+    return original(file, ...args);
+  });
+  view.requestSort();
+  return () => {
+    active = false;
+    for (const undo of restore.reverse()) undo();
+    for (const folder of states.keys()) remove(folder);
+    view.requestSort();
+  };
+}
+
+function installExplorer(plugin) {
+  const { workspace, metadataCache, vault } = plugin.app;
+  const prefix = deliveryPrefix(vault);
+  if (prefix === null) return;
+  const attached = new Map();
+  const legacy = new WeakMap();
+  const dateFor = file => cardDate(metadataCache.getFileCache(file)?.frontmatter, legacy.get(file));
+  const refresh = () => {
+    for (const view of attached.keys()) view.requestSort();
+  };
+  // Older cards store their publication date only in the generated body.
+  // Never read the filesystem from the explorer's synchronous sort callback.
+  const collect = async (file, text) => {
+    if (!managedFolder(file.parent, prefix) || !reviewPath(file.path.slice(prefix.length))) return;
+    const meta = metadataCache.getFileCache(file)?.frontmatter;
+    if (isoDate(meta?.publication_date)) return;
+    if (text === undefined) {
+      if (legacy.has(file)) return;
+      try { text = await vault.cachedRead(file); }
+      catch { return; }
+      if (legacy.has(file)) return;
+    }
+    legacy.set(file, legacyDate(text));
+  };
+  const loadDates = async () => {
+    for (const file of vault.getMarkdownFiles()) await collect(file);
+    refresh();
+  };
+  const detach = () => {
+    for (const dispose of attached.values()) dispose();
+    attached.clear();
+  };
+  const sync = () => {
+    const views = new Set(workspace.getLeavesOfType('file-explorer').map(leaf => leaf.view));
+    for (const [view, dispose] of attached) {
+      if (!views.has(view)) { dispose(); attached.delete(view); }
+    }
+    for (const view of views) {
+      if (attached.has(view)) continue;
+      const dispose = attachExplorer(view, dateFor, prefix, plugin.pageSize);
+      if (dispose) attached.set(view, dispose);
+    }
+  };
+  plugin.refreshExplorer = () => { detach(); sync(); };
+  plugin.register(detach);
+  plugin.registerEvent(workspace.on('layout-change', sync));
+  plugin.registerEvent(metadataCache.on('changed', (file, text) => {
+    if (managedFolder(file.parent, prefix)) collect(file, text).then(refresh);
+  }));
+  plugin.registerEvent(metadataCache.on('resolved', refresh));
+  sync();
+  loadDates();
+}
+
 module.exports = class LiteratureRadarBridge extends Plugin {
   async onload() {
     this.queue = Promise.resolve();
     const settings = await this.loadData() || {};
+    this.pageSize = Number.isInteger(settings.pageSize) && settings.pageSize >= 1 &&
+      settings.pageSize <= PAGE_SIZE ? settings.pageSize : PAGE_SIZE;
     this.configRoot = settings.configRoot || process.env.LITERATURE_RADAR_CONFIG_ROOT || '';
     this.addSettingTab(new class extends PluginSettingTab {
       constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
       display() {
         this.containerEl.empty();
+        new Setting(this.containerEl).setName('文献目录每页显示条数')
+          .setDesc('默认 8 项。日期从新到旧排列，搜索时包含所有页面。')
+          .addDropdown(input => {
+            for (let n = 1; n <= PAGE_SIZE; n++) input.addOption(String(n), String(n));
+            input.setValue(String(this.plugin.pageSize)).onChange(async value => {
+              settings.pageSize = this.plugin.pageSize = Number(value);
+              this.plugin.refreshExplorer?.();
+              await this.plugin.saveData(settings);
+            });
+          });
         new Setting(this.containerEl).setName('Literature Radar config folder')
           .setDesc('Local folder containing the Topic configuration and feedback files.')
           .addText(input => input.setPlaceholder('Choose a local config folder')
             .setValue(this.plugin.configRoot).onChange(async value => {
               this.plugin.configRoot = value.trim();
-              await this.plugin.saveData({ configRoot: this.plugin.configRoot });
+              settings.configRoot = this.plugin.configRoot;
+              await this.plugin.saveData(settings);
               this.plugin.scheduleDashboard();
             }));
       }
@@ -182,6 +441,7 @@ module.exports = class LiteratureRadarBridge extends Plugin {
       if (file.path !== 'dashboard.md') this.enqueue(file);
     }));
     this.app.workspace.onLayoutReady(() => {
+      installExplorer(this);
       this.updateCardProperties();
       this.scheduleDashboard();
       for (const file of this.app.vault.getMarkdownFiles()) this.enqueue(file);
@@ -392,4 +652,4 @@ module.exports = class LiteratureRadarBridge extends Plugin {
   }
 };
 
-module.exports._test = { parseFrontmatter, reviewPath, topicCounts, addOfficialStatus, renderLive, renderSummary, replaceLive };
+module.exports._test = { attachExplorer, deliveryPrefix, managedFolder, orderedItems, pageBounds, cardDate, legacyDate, parseFrontmatter, reviewPath, topicCounts, addOfficialStatus, renderLive, renderSummary, replaceLive };

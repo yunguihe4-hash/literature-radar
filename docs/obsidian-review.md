@@ -1,6 +1,8 @@
 # Obsidian 阅读与反馈
 
-Literature Radar Bridge 0.2.3 是第一方插件，最低要求 Obsidian desktop 1.13.1。它读取由 Literature Radar 管理的 Bootstrap 和 Weekly 卡片，在 `literature-radar-feedback` 代码块中提供四个按钮，并根据卡片的 YAML Properties 更新 Dashboard。无需安装 Meta Bind、Metadata Visuals 或 Dataview；如果用户自行安装这些插件，它们也不是 Core 或 Bridge 的依赖。
+Literature Radar Bridge 0.2.5 是第一方插件，最低要求 Obsidian desktop 1.13.1。它读取由 Literature Radar 管理的 Bootstrap 和 Weekly 卡片，在 `literature-radar-feedback` 代码块中提供四个按钮，并根据卡片的 YAML Properties 更新 Dashboard。无需安装 Meta Bind、Metadata Visuals 或 Dataview；如果用户自行安装这些插件，它们也不是 Core 或 Bridge 的依赖。
+
+Bridge 在文件浏览器的 Weekly、Bootstrap 和 Inbox/Literature 目录中每页最多显示 **8 项**。用目录右侧箭头翻页，每个目录独立记住当前页。可在「设置 → Literature Radar Bridge → 文献目录每页显示条数」选择 1–8 项。Weekly 按日期从新到旧排列，旧版无日期目录排在后面。卡片优先按发表时间倒序，兼容旧卡片自动区中的发表时间。缺失时依次使用交付、首次推荐或首次收录日期。搜索会覆盖所有页面，清空搜索后恢复分页。翻页不会移动或修改卡片。
 
 先使用 `literature-radar obsidian setup` 绑定自己的 Vault，并将绑定文件放在 Topic 配置根目录的 `obsidian.json`。已有 Vault 只使用 `Literature-Radar/` 命名空间。安装脚本只写所选 Vault 的 `.obsidian/plugins/literature-radar-bridge/`：
 
