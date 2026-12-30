@@ -1,6 +1,6 @@
 # Literature Radar
 
-**Core v0.3.5** · **Obsidian Bridge v0.2.5** · **MIT**
+**Core v0.3.6** · **Obsidian Bridge v0.2.6** · **MIT**
 
 Literature Radar helps researchers discover recent papers, inspect why they were recommended, and record reading decisions. Every research Topic has its own searches, provider checkpoints, recommendations, feedback, and training history. The core runs locally; online requests occur only when you invoke discovery, Bootstrap, or Weekly.
 
@@ -22,7 +22,7 @@ literature-radar notification preview --topic TOPIC_ID --paper-id PAPER_ID --bin
 
 The first two use a fictional paper. For a delivered card, copy its `paper_id` from the note source. Use the Topic ID if several Topics share it. A preview displays the selected paper as HIGH regardless of its recorded priority. It never opens SQLite, queues a push or changes feedback. A 15-second timeout is requested. The desktop decides how long it stays visible. See [Linux action support](docs/deployment.md#high-desktop-alerts-on-linux).
 
-Core 0.3.5 formats common JATS and HTML tags, entities, paragraphs, italics and scientific superscripts and subscripts at display time. Markdown cards and reports retain formatting. Notifications use plain text. Original evidence, scores and ranking inputs stay unchanged. Unrecognized or damaged markup can trigger a review warning. Check the original for complex formulas. An upgrade does not rename or bulk-edit historical files.
+Core formats common JATS and HTML tags, entities, paragraphs, italics and scientific superscripts and subscripts at display time. Markdown cards and reports retain formatting. Notifications use plain text. Original evidence, scores and ranking inputs stay unchanged. Unrecognized or damaged markup can trigger a review warning. Check the original for complex formulas. An upgrade does not rename or bulk-edit historical files.
 
 ## Quick start
 
@@ -63,7 +63,9 @@ Remove `--dry-run` for a manual online Weekly run. `weekly run-scheduled --confi
 
 `obsidian setup` binds a dedicated or existing Vault. An existing Vault gets an isolated `Literature-Radar/` namespace; ownership checks protect unrelated files and manual notes. Install the [Bridge](deploy/obsidian-bridge/README.md) only into the selected Vault. It requires Obsidian desktop 1.13.1 or newer; no private plugin data, credentials, or feedback are bundled.
 
-The file explorer shows up to **8 items per folder page** under Weekly, Bootstrap and Inbox/Literature. Use the arrows next to the folder name to change pages, or choose 1–8 items in the Bridge settings. Weekly dates run newest first, followed by undated legacy folders. Review cards use the publication date, including the generated date line on older cards, then fall back to delivery or first recommendation dates. Explorer search includes all pages. Paging does not move or edit any note.
+**Two ways to open one card.** Browse by delivery date in Weekly or by topic and priority in Topics. A ↗ shortcut opens the original Weekly note, with the same feedback and annotations. Each `Topics/<topic>/index.md` also works without the Bridge. Deliveries refresh the links and mark previously withdrawn recommendations and duplicate versions. Upgrading leaves legacy files in place.
+
+**Newest first, with optional folding.** The Bridge sorts dates and publications, including historical cards. Install [scoped Folder Limit 1.0.7](deploy/obsidian-bridge/README.md#optional-folder-limit) to show the first **8 items** in each managed folder. Use the folder button or right-click **Show all files** / **Show less files**. Change **File limit** in Folder Limit settings. Search includes collapsed items. Without Folder Limit, all entries remain visible.
 
 Bootstrap cards use `Bootstrap/<topic>/BOOTSTRAP_SEED/`. New Weekly cards use `Weekly/YYYY-MM-DD/<topic>/<HIGH|MEDIUM|LOW>/`; older undated paths remain readable. The Bridge presents four choices per card, refreshes the Dashboard, and writes a local outbox. Import decisions with `feedback sync-outbox --binding-file BINDING.json --config-dir TOPIC_DIR --database STATE_DB`. Training remains separate per Topic; each 30 distinct human reviewed papers forms the next batch, subject to existing model activation safeguards. Inspect with `attention training-status --config-dir TOPIC_DIR` and `attention training-history --config-dir TOPIC_DIR`.
 

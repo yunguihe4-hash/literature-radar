@@ -10,32 +10,47 @@
 .lr-compact-properties .metadata-property:not(:is([data-property-key="topic"], [data-property-key="doi"], [data-property-key="journal"], [data-property-key="publication_date"], [data-property-key="attention"], [data-property-key="feedback_decision"])) { display: none !important; }
 
 /* Keep the native folder label and its collapse/drag targets intact. */
-.nav-folder-title:has(> .lr-folder-pager) .nav-folder-title-content {
+.nav-folder-title:has(> .lr-folder-toggle) .nav-folder-title-content {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lr-folder-pager:not([hidden]) {
-  display: inline-flex;
-  align-items: center;
+button.lr-folder-toggle[hidden] { display: none; }
+button.lr-folder-toggle {
   margin-inline-start: auto;
   flex: none;
-  padding-inline-start: 4px;
+  height: 20px;
+  padding: 0 6px;
   font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-.lr-folder-pager button {
-  padding: 0;
-  width: 20px;
-  height: 19px;
-  font-size: 18px;
-  line-height: 1;
   color: var(--text-normal);
   box-shadow: none;
-  background: transparent;
+  background: var(--background-modifier-hover);
   cursor: pointer;
 }
-.lr-folder-pager button:hover:not(:disabled) { background: var(--background-modifier-hover); }
-.lr-folder-pager button:disabled { opacity: .35; cursor: default; }
+button.lr-folder-toggle:hover { color: var(--text-accent); background: var(--background-modifier-active-hover); }
+
+/* Keep Topics shortcuts distinguishable without displaying a file-format label. */
+.nav-file-title:is([data-path^="Topics/"], [data-path^="Literature-Radar/Topics/"])[data-path$=".lrref"] .nav-file-tag {
+  font-size: 0;
+  padding: 0;
+  background: transparent;
+}
+.nav-file-title:is([data-path^="Topics/"], [data-path^="Literature-Radar/Topics/"])[data-path$=".lrref"] .nav-file-tag::after {
+  content: "↗";
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.nav-file-title-content[data-lr-topic-title] {
+  font-size: 0;
+  min-width: 0;
+}
+.nav-file-title-content[data-lr-topic-title]::before {
+  content: attr(data-lr-topic-title);
+  display: block;
+  font-size: var(--nav-item-size, var(--font-ui-small));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

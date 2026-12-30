@@ -1,9 +1,9 @@
 {
   "id": "literature-radar-bridge",
   "name": "Literature Radar Bridge",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "minAppVersion": "1.13.1",
-  "description": "Newest-first paged folders, live review controls, dashboard and private feedback outbox.",
+  "description": "Topic shortcuts, newest-first folders with optional scoped Folder Limit, live review controls, dashboard and private feedback outbox.",
   "author": "Literature Radar",
   "isDesktopOnly": true
 }

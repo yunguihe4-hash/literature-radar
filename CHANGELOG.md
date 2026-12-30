@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.3.6 — Topics and expandable folders
+
+- Browse Weekly deliveries by date or topic. The Dashboard and topic indexes link to the same reviewable Markdown cards. Preserve legacy paths, feedback and notes.
+- Mark previously withdrawn recommendations and historical duplicate versions in topic indexes. Resolve dated and legacy paths for feedback evidence.
+- Bridge 0.2.6 opens validated topic shortcuts, sorts new and legacy cards by publication date and reveals hidden search results.
+- Replace folder paging with independent expand and collapse controls through the optional Folder Limit 1.0.7 adapter. The default is eight items per managed folder. The adapter backs up the original plugin and preserves existing settings.
+- No database migration, automatic card relocation, scoring change or new scheduling requirement.
+
 ## Obsidian Bridge 0.2.5 — Newest-first folders
 
 - Show the newest Weekly folders first and order cards by publication date, including older cards without a date property.

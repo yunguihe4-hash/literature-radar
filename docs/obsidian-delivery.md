@@ -30,6 +30,8 @@ literature-radar obsidian open
 Literature-Radar/
   dashboard.md
   Bootstrap/<topic_id>/BOOTSTRAP_SEED/
+  Topics/<topic_id>/index.md
+  Topics/<topic_id>/<HIGH|MEDIUM|LOW>/*.lrref
   Weekly/YYYY-MM-DD/<topic_id>/<HIGH|MEDIUM|LOW>/
   System/delivery/
   System/feedback/
@@ -53,3 +55,7 @@ literature-radar obsidian migrate \
 反馈导入的 `--config-dir`、`--cards-dir` 必须分别指向同一 Topic 的私有配置和 Vault 卡片目录。提供 `--binding-file` 时，导入后会按真实卡片状态刷新 Dashboard 和 Topic 索引；未填写评价的卡片仍为 PENDING。重复导入是幂等的，多选会报错，Memory 不会自动更新。
 
 `status` 显示当前路径、模式、Topic 目录及数量；`doctor` 检查权限、所有权标记、路径边界和 manifest；`open` 优先使用 Obsidian URI，失败时打开本地 `Literature-Radar/`。Linux 读取常规、Flatpak 与 Snap 的 Obsidian 注册信息；Windows 读取 `%APPDATA%\obsidian\obsidian.json`；macOS 读取 `~/Library/Application Support/obsidian/obsidian.json`。这些注册信息只用于候选展示。
+
+## 按主题浏览
+
+交付清单记录正式卡片路径。新 Weekly 卡片按日期存储，旧卡片保持原路径。下次交付时，Topics 索引会同时收录两类路径中的已交付 Weekly 卡片。Bootstrap 与检索候选不会混入。请通过原卡片记录评价。备份时一并保存 Vault、绑定配置和交付清单，避免手动移动正式卡片导致链接失效。

@@ -58,7 +58,8 @@ class Stage452VaultModes(unittest.TestCase):
         self.assertEqual(result["vault_root"], str(target))
         self.assertEqual(result["delivery_root"], str(target))
         self.assertTrue((target / ".obsidian").is_dir())
-        for section in ("Bootstrap", "Weekly"):
+        self.assertEqual(list((target / "Weekly").iterdir()), [])
+        for section in ("Bootstrap", "Topics"):
             for topic in ("fictional-alpha", "fictional-beta"):
                 self.assertTrue((target / section / topic).is_dir())
         for relative in ("System/delivery", "System/feedback", "dashboard.md"):

@@ -21,6 +21,18 @@ wheel. The Bridge distribution consists of its own `manifest.json`,
 `main.js`, and `styles.css`; it contains no private plugin `data.json` or
 third-party plugin binaries.
 
+## Optional Folder Limit integration
+
+The separate `adapt_folder_limit.py` utility modifies a user-installed copy of [Folder Limit 1.0.7](https://github.com/Naggischnulu/obsidian-folder-limit/releases/tag/1.0.7). Folder Limit is a third-party community plugin. The utility contains small matching fragments to identify the integration points. The plugin binary is not distributed here.
+
+[Upstream license](https://github.com/Naggischnulu/obsidian-folder-limit/blob/1.0.7/LICENSE)
+
+Copyright (C) 2020-2025 by Dynalist Inc.
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
 ## Provider content and terms
 
 Literature Radar calls public metadata services but does not redistribute

@@ -57,8 +57,13 @@ def _card_features(config_dir: Path, topic: str, keys: set[str], bundle: dict) -
     known = {item["id"] for section in ("questions", "methods", "applications")
              for item in bundle["profile"][section]}
     found = {}
-    for section in ("Bootstrap", "Weekly"):
-        for path in (root / section / topic).glob("*/*.md"):
+    # Read canonical cards only, including both generations of Weekly paths.
+    directories = [root / "Bootstrap" / topic, root / "Weekly" / topic]
+    directories.extend(sorted((root / "Weekly").glob("????-??-??/" + topic)))
+    for directory in directories:
+        for path in directory.glob("*/*.md"):
+            if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
+                continue
             text = path.read_text(encoding="utf-8")
             meta = re.search(r'(?m)^paper_key:\s*["\']?(.+?)["\']?\s*$', text)
             if not meta:

@@ -5,6 +5,7 @@ import hashlib
 import fcntl
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -172,6 +173,31 @@ def _read_marker(root: Path) -> dict | None:
     return data if isinstance(data, dict) and data.get("namespace") == NAMESPACE and data.get("schema_version") == BINDING_SCHEMA_VERSION else None
 
 
+def _index_directory(root: Path, section: str, topic: str) -> Path:
+    if not _safe_topic(topic):
+        raise ObsidianError("Invalid Topic ID")
+    parent = root / ("Topics" if section == "Weekly" else "Bootstrap")
+    destination = parent / topic
+    directories = [parent, destination]
+    if section == "Weekly":
+        directories.extend(destination / level for level in ("HIGH", "MEDIUM", "LOW"))
+    for directory in directories:
+        if directory.is_symlink() or not _within(root, directory) or (directory.exists() and not directory.is_dir()):
+            raise ObsidianError("Unsafe Topic directory")
+        directory.mkdir(exist_ok=True)
+    return destination
+
+
+def _initialize_indexes(root: Path, topic: str) -> None:
+    for section in ("Bootstrap", "Weekly"):
+        index = _index_directory(root, section, topic) / "index.md"
+        if index.is_symlink() or index.exists() and not index.is_file():
+            raise ObsidianError("Unsafe Topic index")
+        if not index.exists():
+            with index.open("x", encoding="utf-8") as handle:
+                handle.write(f"# {topic}\n\n{INDEX_BEGIN}\n\n待交付阅读卡片。\n\n{INDEX_END}\n")
+
+
 def _initialize_namespace(vault: Path, topic_ids: tuple[str, ...] = ()) -> tuple[Path, str]:
     root = _namespace_root(vault)
     if root.exists() and (not root.is_dir() or not _writable(root)):
@@ -183,7 +209,7 @@ def _initialize_namespace(vault: Path, topic_ids: tuple[str, ...] = ()) -> tuple
         if not _safe_topic(topic):
             raise ObsidianError("Invalid Topic ID for Vault initialization")
     if root.exists():
-        for child in (root / "Bootstrap", root / "Weekly", root / "System",
+        for child in (root / "Bootstrap", root / "Weekly", root / "Topics", root / "System",
                       root / "System" / "delivery", root / "System" / "feedback"):
             if child.is_symlink() or child.exists() and not child.is_dir() or not _within(root, child):
                 raise ObsidianError("Literature Radar namespace has an unsafe directory conflict")
@@ -191,14 +217,10 @@ def _initialize_namespace(vault: Path, topic_ids: tuple[str, ...] = ()) -> tuple
         if dashboard.is_symlink() or dashboard.exists() and not dashboard.is_file():
             raise ObsidianError("Literature Radar dashboard has an unsafe file conflict")
     root.mkdir(mode=0o700, exist_ok=True)
-    for relative in ("Bootstrap", "Weekly", "System/delivery", "System/feedback"):
+    for relative in ("Bootstrap", "Weekly", "Topics", "System/delivery", "System/feedback"):
         (root / relative).mkdir(parents=True, exist_ok=True)
     for topic in topic_ids:
-        for section in ("Bootstrap", "Weekly"):
-            destination = root / section / topic
-            if destination.is_symlink() or not _within(root, destination):
-                raise ObsidianError("Topic directory escapes Literature Radar namespace")
-            destination.mkdir(exist_ok=True)
+        _initialize_indexes(root, topic)
     identifier = str(marker["vault_identifier"]) if marker and marker.get("vault_identifier") else uuid.uuid4().hex
     if marker is None:
         _write_json(_marker_path(root), {"namespace": NAMESPACE, "schema_version": BINDING_SCHEMA_VERSION,
@@ -220,25 +242,14 @@ def _initialize_dedicated_root(vault: Path, topic_ids: tuple[str, ...] = ()) -> 
     for topic in topic_ids:
         if not _safe_topic(topic):
             raise ObsidianError("Invalid Topic ID for dedicated Vault")
-    for relative in ("Bootstrap", "Weekly", "System", "System/delivery", "System/feedback"):
+    for relative in ("Bootstrap", "Weekly", "Topics", "System", "System/delivery", "System/feedback"):
         child = root / relative
         if child.is_symlink() or child.exists() and not child.is_dir() or not _within(root, child):
             raise ObsidianError("Dedicated Vault has an unsafe directory conflict")
         child.mkdir(parents=True, exist_ok=True)
     for topic in topic_ids:
-        for section in ("Bootstrap", "Weekly"):
-            destination = root / section / topic
-            if destination.is_symlink() or not _within(root, destination):
-                raise ObsidianError("Topic directory escapes dedicated Vault")
-            destination.mkdir(exist_ok=True)
+        _initialize_indexes(root, topic)
         (root / "Bootstrap" / topic / "BOOTSTRAP_SEED").mkdir(exist_ok=True)
-        for section in ("Bootstrap", "Weekly"):
-            index = root / section / topic / "index.md"
-            if index.is_symlink() or index.exists() and not index.is_file():
-                raise ObsidianError("Topic index has an unsafe file conflict")
-            if not index.exists():
-                with index.open("x", encoding="utf-8") as handle:
-                    handle.write(f"# {topic}\n\n{INDEX_BEGIN}\n\n待交付阅读卡片。\n\n{INDEX_END}\n")
     identifier = str(marker["vault_identifier"]) if marker and marker.get("vault_identifier") else uuid.uuid4().hex
     if marker is None:
         _write_json(_marker_path(root), {"namespace": NAMESPACE, "schema_version": BINDING_SCHEMA_VERSION,
@@ -435,6 +446,10 @@ def doctor(*, config: Path | None = None) -> dict:
             directory = root / relative
             if not directory.is_dir() or not _within(root, directory):
                 issues.append(f"Missing or unsafe namespace directory: {relative}")
+        # Older namespaces predate Topics. Accept them until the next index refresh.
+        topics = root / "Topics"
+        if topics.is_symlink() or (topics.exists() and not topics.is_dir()):
+            issues.append("Unsafe Topics directory")
         manifest_file = _manifest_path(path)
         if manifest_file.exists():
             if manifest_file.stat().st_mode & 0o077:
@@ -613,7 +628,14 @@ def _inventory(root: Path, manifest: dict) -> dict[str, dict[str, list[dict]]]:
                 state = "invalid"
         except (OSError, UnicodeError, ValueError):
             continue
+        publication = meta.get("publication_date")
+        if not publication and section == "Weekly":
+            block = content.partition("<!-- AUTO-GENERATED:BEGIN -->")[2].partition(END)[0]
+            match = re.search(r"^- 发表时间：\s*(\d{4}-\d{2}-\d{2})\s*$", block, re.M)
+            publication = match[1] if match else None
         result[section].setdefault(topic, []).append({
+            "paper_id": meta.get("paper_id"), "publication": publication or "",
+            "recommendation_status": meta.get("recommendation_status"),
             "relative": relative, "title": item.get("title") or target.stem,
             "topic_name": meta.get("topic_display_name") or topic,
             "attention": meta.get("current_attention") or "UNKNOWN",
@@ -626,7 +648,7 @@ def _dashboard(root: Path, manifest: dict, *, prefix: str = NAMESPACE,
                config: Path | None = None) -> str:
     found = _inventory(root, manifest)
     topics = sorted({topic for section in ("Bootstrap", "Weekly") for topic in found[section]} |
-                    {p.name for section in ("Bootstrap", "Weekly") if (root / section).is_dir()
+                    {p.name for section in ("Bootstrap", "Topics", "Weekly") if (root / section).is_dir()
                      for p in (root / section).iterdir() if p.is_dir() and _safe_topic(p.name)
                      and (section == "Bootstrap" or (p / "index.md").is_file())})
     all_cards = [card for section in found.values() for cards in section.values() for card in cards]
@@ -649,6 +671,8 @@ def _dashboard(root: Path, manifest: dict, *, prefix: str = NAMESPACE,
         reviewed_count = sum(card["review_status"] == "reviewed" for card in cards)
         index = f"Bootstrap/{topic}/index"
         link = f"{prefix}/{index}" if prefix else index
+        if not cards and not (root / "Bootstrap" / topic / "index.md").is_file():
+            continue
         lines.append(f"- [[{link}|{name}]]：{len(cards)} 篇（初次调研种子 {seed_count}；保留的旧版卡片 {legacy_count}）")
         lines.append(f"  - 待评价 {pending_count}；已评价 {reviewed_count}；很重要 {decision_counts['must_read']}；有用 {decision_counts['keep']}；一般 {decision_counts['later']}；没用 {decision_counts['discard']}；无效反馈 {invalid_count}。")
         pending_sync = sum(card["review_status"] == "reviewed" and card["sync_status"] not in ("synced", "failed") for card in cards)
@@ -683,7 +707,7 @@ def _dashboard(root: Path, manifest: dict, *, prefix: str = NAMESPACE,
     for topic in topics:
         cards = found["Weekly"].get(topic, [])
         name = (found["Bootstrap"].get(topic) or cards or [{"topic_name": topic}])[0]["topic_name"]
-        index = f"Weekly/{topic}/index"
+        index = f"Topics/{topic}/index"
         link = f"{prefix}/{index}" if prefix else index
         lines.append(f"- [[{link}|{name}]]：{len(cards)} 篇" if cards else
                      f"- [[{link}|{name}]]：尚未启用（0 篇）")
@@ -704,6 +728,12 @@ def _dashboard(root: Path, manifest: dict, *, prefix: str = NAMESPACE,
 def _topic_index(root: Path, section: str, topic: str, cards: list[dict], *, prefix: str) -> str:
     name = cards[0]["topic_name"] if cards else topic
     lines = [INDEX_BEGIN, "", f"## {name} · {section}", "", f"共 {len(cards)} 篇。", ""]
+    # These are local recommendation decisions, not publication retractions.
+    history = {"retracted": "已撤回推荐", "duplicate": "历史重复版本"} if section == "Weekly" else {}
+    counts = Counter(row.get("recommendation_status") for row in cards)
+    notes = [f"{label} {counts[key]} 篇" for key, label in history.items() if counts[key]]
+    if notes:
+        lines[-2] = f"共 {len(cards)} 篇，含" + "、".join(notes) + "。"
     groups = (("初次调研种子", [card for card in cards if card["attention"] == "BOOTSTRAP_SEED"]),
               ("旧版卡片（保留原目录）", [card for card in cards if card["attention"] != "BOOTSTRAP_SEED"])) if section == "Bootstrap" else tuple(
                   (level, [card for card in cards if card["attention"] == level])
@@ -712,23 +742,86 @@ def _topic_index(root: Path, section: str, topic: str, cards: list[dict], *, pre
         if section == "Bootstrap" and not matching:
             continue
         lines.extend([f"### {label}（{len(matching)}）", ""])
-        for card in sorted(matching, key=lambda row: row["title"].casefold()):
+        matching.sort(key=lambda row: row["title"].casefold())
+        if section == "Weekly":
+            matching.sort(key=lambda row: row["publication"], reverse=True)
+        for card in matching:
             link = f"{prefix}/{card['relative'][:-3]}" if prefix else card["relative"][:-3]
             label = inline(plain(card["title"])).replace("|", " ").replace("[", "(").replace("]", ")")
             state = card["decision"] or "PENDING"
+            note = history.get(card.get("recommendation_status"))
+            if note:
+                state = f"{note} · {state}"
             lines.append(f"- [[{link}|{label}]] · {state}")
         lines.append("")
     lines.extend([INDEX_END, ""])
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _update_topic_indexes(root: Path, manifest: dict, config: Path, *, prefix: str) -> None:
+def _reference_bytes(paper_id: str, relative: str, title: str) -> bytes:
+    # A navigation target only. Never give a reference a feedback or notes area.
+    return (json.dumps({"format": "literature-radar/1", "paper_id": paper_id,
+                        "target": relative, "title": title},
+                       ensure_ascii=False) + "\n").encode()
+
+
+def _sync_references(directory: Path, cards: list[dict]) -> None:
+    desired = {}
+    for card in cards:
+        pid = card["paper_id"]
+        if not isinstance(pid, str) or not pid or card["attention"] not in ("HIGH", "MEDIUM", "LOW"):
+            raise ObsidianError("Invalid Weekly reference identity")
+        # File-name search should find just the paper. Bridge displays the
+        # readable title on the shortcut without indexing a second title.
+        target = directory / card["attention"] / (_hash(pid.encode())[:24] + ".lrref")
+        if target in desired:
+            raise ObsidianError("Duplicate Weekly reference")
+        desired[target] = _reference_bytes(pid, card["relative"], plain(card["title"]))
+    # Retire only byte-exact generated pointers when a title or level changes.
+    # Never overwrite a note or follow symlinks in the user's Vault.
+    obsolete = []
+    existing = {}
+    for level in ("HIGH", "MEDIUM", "LOW"):
+        for path in (directory / level).glob("*.lrref"):
+            if path.is_symlink() or not path.is_file():
+                raise ObsidianError("Unsafe Topic reference")
+            raw = path.read_bytes()
+            ref = json.loads(raw)
+            if (not isinstance(ref, dict) or not isinstance(ref.get("target"), str)
+                    or not isinstance(ref.get("paper_id"), str) or not isinstance(ref.get("title"), str)):
+                raise ObsidianError("Invalid Topic reference")
+            location = _managed_card_location(ref["target"])
+            pid = ref["paper_id"]
+            if (not location or location[:2] != ("Weekly", directory.name)
+                    or path.stem != _hash(pid.encode())[:24]
+                    or raw != _reference_bytes(pid, ref["target"], ref["title"])):
+                raise ObsidianError("Unrecognized or edited Topic reference")
+            existing[path] = raw
+            if path not in desired:
+                obsolete.append(path)
+    for path, raw in desired.items():
+        if existing.get(path) != raw:
+            _atomic_bytes(path, raw)
+    for path in obsolete:
+        if path.read_bytes() == existing[path]:
+            path.unlink()
+
+
+def _update_topic_indexes(root: Path, manifest: dict, config: Path, *, prefix: str,
+                          weekly_only: bool = False) -> None:
     found = _inventory(root, manifest)
+    for topic in found["Bootstrap"]:
+        found["Weekly"].setdefault(topic, [])
     for section, groups in found.items():
+        if weekly_only and section != "Weekly":
+            continue
         for topic, cards in groups.items():
-            index = root / section / topic / "index.md"
+            directory = _index_directory(root, section, topic)
+            index = directory / "index.md"
             if index.is_symlink() or not _within(root, index):
                 raise ObsidianError("Topic index escapes delivery root")
+            if section == "Weekly":
+                _sync_references(directory, cards)
             managed = _topic_index(root, section, topic, cards, prefix=prefix)
             if index.exists():
                 old = index.read_text(encoding="utf-8")
@@ -844,7 +937,7 @@ def _deliver_cards_locked(cards: list[Path], *, section: str, config: Path | Non
         if not _within(root, dashboard) or dashboard.is_symlink():
             raise ObsidianError("Dashboard path escapes Literature Radar namespace")
         prefix = "" if root == vault else NAMESPACE
-        _update_topic_indexes(root, manifest, config, prefix=prefix)
+        _update_topic_indexes(root, manifest, config, prefix=prefix, weekly_only=section == "Weekly")
         generated = _dashboard(root, manifest, prefix=prefix, config=config)
         if dashboard.exists():
             existing = dashboard.read_text(encoding="utf-8")
@@ -1072,7 +1165,7 @@ def status(*, config: Path | None = None) -> dict:
     root = Path(binding["delivery_root"])
     manifest = _load_manifest(config)
     topics = sorted({item["topic_id"] for item in manifest["cards"].values()} |
-                    {p.name for section in ("Bootstrap", "Weekly")
+                    {p.name for section in ("Bootstrap", "Topics", "Weekly")
                      for p in (root / section).iterdir() if p.is_dir() and _safe_topic(p.name)
                      and (section == "Bootstrap" or (p / "index.md").is_file())})
     found = _inventory(root, manifest)
@@ -1081,7 +1174,8 @@ def status(*, config: Path | None = None) -> dict:
     return {"status": health["status"], "vault_name": vault.name, "vault": str(vault),
             "vault_mode": binding["vault_mode"], "vault_identifier": binding["vault_identifier"],
             "delivery_root": str(root), "literature_root": str(root), "topic_directories": {
-                topic: {section: str(root / section / topic) for section in ("Bootstrap", "Weekly")}
+                topic: {"Bootstrap": str(root / "Bootstrap" / topic),
+                        "Weekly": str(root / "Weekly"), "Topics": str(root / "Topics" / topic)}
                 for topic in topics}, "counts": counts, "last_delivery": manifest["last_delivery"],
             "last_delivery_status": manifest["last_status"], "issues": health["issues"]}
 

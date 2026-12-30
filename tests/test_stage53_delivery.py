@@ -148,6 +148,20 @@ class Stage53DeliveryTests(unittest.TestCase):
             delivered = next(path for path in (vault / "Literature-Radar" / "Weekly" / "2026-11-03" / topic).rglob("*.md")
                              if path.name != "index.md")
             self.assertNotIn("Unrelated historical card", delivered.read_text())
+            tree = vault / "Literature-Radar"
+            self.assertEqual([p.name for p in (tree / "Weekly").iterdir()], ["2026-11-03"])
+            for name in (topic, other_topic):
+                view = tree / "Topics" / name
+                self.assertEqual({p.name for p in view.iterdir()}, {"HIGH", "MEDIUM", "LOW", "index.md"})
+                refs = list(view.rglob("*.lrref"))
+                self.assertEqual(len(refs), 1)
+                original = tree / json.loads(refs[0].read_text())["target"]
+                self.assertRegex(refs[0].name, r"^[a-f0-9]{24}\.lrref$")
+                self.assertTrue(json.loads(refs[0].read_text())["title"])
+                self.assertEqual(original.parent.parent.name, name)
+                self.assertTrue(original.is_file())
+                self.assertIn(original.stem, (view / "index.md").read_text())
+                self.assertIn(f"Topics/{name}/index", (tree / "dashboard.md").read_text())
             delivered.write_text(set_properties(delivered.read_text(),
                                                 {"feedback_decision": "keep", "review_status": "reviewed"})
                                  + "\nMy private note.\n")
@@ -169,6 +183,8 @@ class Stage53DeliveryTests(unittest.TestCase):
             self.assertEqual(card.read_bytes(), unchanged_archive_bytes)
             self.assertEqual(frontmatter(delivered.read_text())["feedback_decision"], "keep")
             self.assertIn("My private note.", delivered.read_text())
+            self.assertEqual(len(list((tree / "Topics").rglob("*.lrref"))), 2)
+            self.assertIn("· keep", (tree / "Topics" / topic / "index.md").read_text())
 
 
 if __name__ == "__main__":

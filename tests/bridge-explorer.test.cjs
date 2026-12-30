@@ -12,10 +12,10 @@ try {
   bridge = require('../deploy/obsidian-bridge/main.js')._test;
 } finally { Module._load = load; }
 
-const { attachExplorer, deliveryPrefix, managedFolder, orderedItems, pageBounds, cardDate, legacyDate } = bridge;
+const { attachExplorer, deliveryPrefix, managedFolder, orderedItems, cardDate, legacyDate } = bridge;
 const folder = (name, parent) => ({ name, path: parent ? parent.path + '/' + name : name, parent, children: [] });
 
-test('only marked delivery folders are paged, including nested Vaults', t => {
+test('only marked delivery folders are managed, including nested Vaults', t => {
   const basePath = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-test-'));
   t.after(() => fs.rmSync(basePath, { recursive: true }));
   const vault = { adapter: { basePath } };
@@ -39,9 +39,6 @@ test('date folders precede legacy folders and ties retain native order', () => {
   assert.deepEqual(orderedItems(items).map(x => x.file.name),
     ['2026-01-01', '2025-12-30', '2025-12-09', 'demo', '2025-02-29']);
   assert.deepEqual(items.map(x => x.file.name), input);
-  assert.equal(pageBounds(8, 0, 8).pages, 1);
-  assert.equal(pageBounds(9, 1, 8).start, 8);
-  assert.equal(pageBounds(49, 9, 8).page, 6);
 });
 
 test('legacy dates come from the managed block only', () => {
@@ -63,7 +60,7 @@ class Element {
   remove() { this.parentElement.children = this.parentElement.children.filter(x => x !== this); }
 }
 
-test('page controls, independent folders, search, reveal, deletion and unload', () => {
+test('Folder Limit gets full date order, independent toggles, search and reveal', () => {
   const weekly = folder('Weekly');
   weekly.children = Array.from({ length: 9 }, (_, i) => folder('2025-01-0' + (i + 1), weekly));
   const first = weekly.children[0];
@@ -78,12 +75,20 @@ test('page controls, independent folders, search, reveal, deletion and unload', 
     revealInFolder(file) { assert.ok(this.rows.some(x => x.file === file)); }
   };
   const original = view.getSortedFolderItems;
-  const dispose = attachExplorer(view, f => f.date, '', 8);
+  const plugin = {
+    folderStates: {}, settings: { limit: 8 }, triggerSort: () => view.sort(),
+    limitSortedItems(folder, items) {
+      assert.equal(items.length, folder.children.length);
+      return this.folderStates[folder.path] ? items : items.slice(0, this.settings.limit);
+    }
+  };
+  let provider = plugin;
+  const dispose = attachExplorer(view, f => f.date, '', () => provider);
   const bar = view.fileItems.Weekly.selfEl.children[0];
   assert.equal(view.top[0].file.name, '2025-01-09');
   assert.equal(view.top.length, 8);
-  bar.children[2].events.click();
-  assert.equal(view.top.length, 1);
+  bar.events.click();
+  assert.equal(view.top.length, 9);
   assert.equal(view.rows.length, 8);
   assert.equal(view.rows[0].file.date, '26');
   view.tree.setSearchFilter('match');
@@ -91,15 +96,53 @@ test('page controls, independent folders, search, reveal, deletion and unload', 
   assert.equal(view.rows.length, 17);
   assert.ok(bar.hidden);
   view.tree.setSearchFilter(null);
-  assert.equal(view.top.length, 1);
+  assert.equal(view.top.length, 9);
+  bar.events.click();
+  assert.equal(view.top.length, 8);
   view.revealInFolder(first.children[0]);
-  assert.equal(view.rows.length, 1);
-  first.children.shift();
+  assert.equal(view.top.length, 9);
+  assert.equal(view.rows.length, 17);
+  view.fileItems[first.path].selfEl.children[0].events.click();
+  assert.equal(view.rows.length, 8);
+  plugin.settings.limit = 7;
+  view.sort();
+  assert.equal(view.rows.length, 7);
+  assert.equal(view.top.length, 9);
+  plugin.settings.limit = 8;
+  first.children.splice(0, 9);
   view.sort();
   assert.equal(view.rows.length, 8);
+  assert.equal(view.fileItems[first.path].selfEl.children.length, 0);
+  provider = null;
+  view.sort();
+  assert.equal(view.top.length, 9);
+  assert.equal(view.top[0].file.name, '2025-01-09');
+  assert.equal(view.fileItems.Weekly.selfEl.children.length, 0);
   dispose();
   assert.equal(view.getSortedFolderItems, original);
   assert.equal(view.fileItems.Weekly.selfEl.children.length, 0);
-  assert.equal(view.rows.length, 16);
-  assert.equal(attachExplorer({}, () => '', '', 8), null);
+  assert.equal(view.rows.length, 8);
+  assert.equal(attachExplorer({}, () => '', '', () => plugin), null);
+});
+
+test('Topic pointers only resolve a matching Weekly card and never act as cards', async () => {
+  const file = { path: 'Topics/demo/HIGH/Example.lrref', extension: 'lrref' };
+  const target = { path: 'Weekly/2026-09-15/demo/HIGH/Example.md' };
+  const ref = { format: 'literature-radar/1', paper_id: 'demo-id', target: target.path };
+  const vault = {
+    cachedRead: async row => row === file ? JSON.stringify(ref) :
+      '---\ntype: literature-review-card\npaper_id: demo-id\ntopic_id: demo\ncurrent_attention: HIGH\n---\n',
+    getAbstractFileByPath: () => target
+  };
+  assert.equal(bridge.reviewPath(file.path), null);
+  assert.ok(managedFolder(folder('Topics/demo/HIGH'), ''));
+  assert.ok(!managedFolder(folder('TopicsArchive/demo'), ''));
+  assert.equal(await bridge.topicTarget(vault, file, ''), target);
+  ref.paper_id = 'other';
+  assert.equal(await bridge.topicTarget(vault, file, ''), null);
+  ref.paper_id = 'demo-id';
+  for (const invalid of ['Weekly/other/HIGH/Example.md', 'Bootstrap/demo/HIGH/Example.md', '../Example.md']) {
+    target.path = ref.target = invalid;
+    assert.equal(await bridge.topicTarget(vault, file, ''), null);
+  }
 });

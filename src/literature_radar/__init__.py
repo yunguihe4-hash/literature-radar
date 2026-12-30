@@ -1,2 +1,2 @@
 """Configurable literature discovery and attention core."""
-__version__ = "0.3.5"
+__version__ = "0.3.6"

@@ -47,7 +47,7 @@ class Stage54VaultPathsTests(unittest.TestCase):
             old.write_text(set_properties(old.read_text(), {"first_attention": "MEDIUM"}))
             legacy.write_text(set_properties(legacy.read_text(),
                                              {"feedback_decision": "keep", "review_status": "reviewed",
-                                              "first_attention": "MEDIUM"})
+                                              "first_attention": "MEDIUM", "recommendation_status": "retracted"})
                               + "\nHuman note survives.\n")
             # Existing formal cards may have been placed under their current
             # Attention level while keeping an earlier first_attention value.
@@ -55,9 +55,10 @@ class Stage54VaultPathsTests(unittest.TestCase):
             new = write_card(archive, {"paper_id": "new", "doi": "10.0000/new",
                                        "title": "New fictional title"}, topic_id="fictional-alpha",
                              topic_name="Alpha", run_id="new-run", seen_on="2026-11-10", attention="MEDIUM")
+            old.write_text(set_properties(old.read_text(), {"recommendation_status": "retracted"}))
             result = deliver_cards([old, new], section="Weekly", config=binding)
             self.assertEqual((result["new"], result["failed"]), (1, 0))
-            self.assertEqual(len(list((vault / "Literature-Radar/Weekly").rglob("*.md"))), 3)  # two cards + index
+            self.assertEqual(len(list((vault / "Literature-Radar/Weekly").rglob("*.md"))), 2)
             self.assertTrue(legacy.is_file())
             self.assertIn("Human note survives.", legacy.read_text())
             self.assertEqual(frontmatter(legacy.read_text())["feedback_decision"], "keep")
@@ -65,8 +66,9 @@ class Stage54VaultPathsTests(unittest.TestCase):
             dashboard = (vault / "Literature-Radar/dashboard.md").read_text()
             self.assertIn("待阅读：1 篇", dashboard)
             self.assertIn("已阅读 / 已反馈：1 篇", dashboard)
-            index = (vault / "Literature-Radar/Weekly/fictional-alpha/index.md").read_text()
+            index = (vault / "Literature-Radar/Topics/fictional-alpha/index.md").read_text()
             self.assertIn(legacy_relative.removesuffix(".md"), index)
+            self.assertIn("已撤回推荐 · keep", index)
             self.assertIn("Weekly/2026-11-10/fictional-alpha/MEDIUM", index)
             updated_source = write_card(archive, {"paper_id": "new", "doi": "10.0000/new",
                                                   "title": "New fictional title", "event": "MATERIAL_UPDATE"},
